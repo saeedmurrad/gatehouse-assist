@@ -1,6 +1,6 @@
 import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Store } from './store';
 import { FORMAT } from './ui/format';
 import { Icon } from './ui/icon';
@@ -96,7 +96,7 @@ export class App {
     effect(() => {
       document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
     });
-    this.router.events.subscribe((e) => e instanceof NavigationEnd && this.menu.set(false));
+    this.router.events.subscribe((e) => e instanceof NavigationStart && this.menu.set(false));
   }
   protected outside(e: Event) {
     const at = e.target as Node;

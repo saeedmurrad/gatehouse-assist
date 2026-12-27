@@ -27,6 +27,7 @@ async function more(page: Page) {
 async function tab(page: Page, name: string) {
   if (!['Home', 'Live bays', 'Daily plan', 'Register'].includes(name)) await more(page);
   await page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) }).click();
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-expanded', 'false');
 }
 async function viewAs(page: Page, role: 'OFFICER' | 'SUPERVISOR') {
   await more(page);
