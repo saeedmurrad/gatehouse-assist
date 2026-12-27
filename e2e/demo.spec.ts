@@ -13,19 +13,34 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('123');
   await page.getByRole('button', { name: 'Log in' }).click();
-  // Whoever logs in is shown the notices first.
-  await expect(page.getByRole('dialog', { name: 'Notices for whoever is on duty' })).toBeVisible();
+  // Whoever logs in finds the notices waiting on Home.
+  await expect(page.getByRole('region', { name: 'Before you start' })).toBeVisible();
   await page.getByRole('button', { name: 'Got it' }).click();
   await expect(page.getByRole('heading', { name: /, Yusuf$/ })).toBeVisible();
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) }).click();
+async function more(page: Page) {
+  const button = page.getByRole('button', { name: 'More', exact: true });
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+async function tab(page: Page, name: string) {
+  if (!['Home', 'Live bays', 'Daily plan', 'Register'].includes(name)) await more(page);
+  await page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) }).click();
+}
+async function viewAs(page: Page, role: 'OFFICER' | 'SUPERVISOR') {
+  await more(page);
+  await page.getByLabel('View as').selectOption(role);
+}
+async function logout(page: Page) {
+  await more(page);
+  await page.getByRole('button', { name: 'Log out' }).click();
+}
 const start = (page: Page, name: 'Sign in' | 'Sign out') => page.getByRole('group', { name: 'Vehicles' }).getByRole('link', { name }).click();
 const load = (page: Page, doing: string, name: string) => page.getByRole('group', { name: `What are they ${doing}?` }).getByRole('radio', { name }).check();
 async function vehicle(page: Page, reg: string, type: string, trailer = '') {
   await start(page, 'Sign in');
-  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill(reg);
+  await page.getByRole('combobox', { name: 'Registration', exact: true }).fill(reg);
   await page.getByLabel('I have looked at the vehicle').check();
   await page.getByRole('radio', { name: type }).check();
   if (trailer) await page.getByLabel('Trailer number').fill(trailer);
@@ -40,7 +55,7 @@ async function parcelsVan(page: Page, reg: string) {
 }
 
 test('wrong password is refused and pages need a login', async ({ page }) => {
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logout(page);
   await page.goto('./#/traffic');
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('1234');
@@ -51,9 +66,9 @@ test('wrong password is refused and pages need a login', async ({ page }) => {
 test('opens with dummy records, a yard plan and who it is for', async ({ page }) => {
   await expect(page.getByText('only for Yusuf')).toHaveCount(0);
   await expect(page.getByText('Demo product. No data in it is real')).toBeVisible();
-  await page.getByRole('link', { name: /^QI23 NWH, Northwell Haulage, Sent to Bay 18/ }).click();
+  await page.getByRole('link', { name: 'Bay 18, in use by QI23 NWH' }).click();
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
-  await tab(page, 'Traffic');
+  await tab(page, 'Register');
   await expect(page.getByText('49 entries')).toBeVisible();
   await page.getByLabel('Search').fill('QI23 NWB');
   await expect(page.getByText('4 entries')).toBeVisible();
@@ -76,7 +91,7 @@ test('a van on a fixed route signs in, enters, gets a pass and leaves', async ({
   await page.getByRole('link', { name: 'Back to visit' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Sign out' }).click();
   await page.getByLabel('I have checked this registration').check();
-  await page.getByLabel(/Collecting parcels/).check();
+  await expect(page.getByLabel(/Collecting parcels/)).toBeChecked();
   await page.getByRole('radio', { name: 'No, missing' }).check();
   const leave = page.getByRole('button', { name: 'Confirm vehicle has left' });
   await expect(leave).toBeDisabled();
@@ -84,7 +99,8 @@ test('a van on a fixed route signs in, enters, gets a pass and leaves', async ({
   await page.getByLabel('What they said').fill('Fine to go');
   await page.getByRole('button', { name: 'Record: may leave' }).click();
   await leave.click();
-  await expect(page.getByText('Departed')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'QI20 TST has left' })).toBeVisible();
+  await page.getByRole('link', { name: 'See the record' }).click();
   await page.reload();
   await expect(page.getByText('Departed')).toBeVisible();
 });
@@ -164,7 +180,7 @@ test('a job reference is checked against the daily plan, on its own and inside S
 
   await reference.fill('4467');
   await page.getByRole('link', { name: 'Sign in this collection' }).click();
-  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('qi25 klt');
+  await page.getByRole('combobox', { name: 'Registration', exact: true }).fill('qi25 klt');
   await page.getByLabel('I have looked at the vehicle').check();
   await page.getByRole('radio', { name: 'Artic' }).check();
   await page.getByLabel('Trailer number').fill('KL-31');
@@ -221,29 +237,29 @@ test('a plan is uploaded from Excel, from CSV and from pasted rows, and nothing 
   await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
 });
 
-test('whoever comes on duty is shown the notices, and they stay on the dashboard', async ({ page }) => {
+test('whoever comes on duty finds the notices on Home, and they stay there', async ({ page }) => {
   const board = page.getByRole('region', { name: 'Notices for whoever is on duty' });
   for (const title of ['Sign in every vehicle', 'Drivers use the gatehouse toilet', 'QI19 RVX needs authorisation', 'Fridges on before entry', 'Do not send early lorries away']) {
     await expect(board.getByText(title)).toBeVisible();
   }
-  const shown = page.getByRole('dialog', { name: 'Notices for whoever is on duty' });
+  const before = page.getByRole('region', { name: 'Before you start' });
   await page.reload();
-  await expect(page.getByRole('heading', { name: /, Yusuf$/ })).toBeVisible();
-  await expect(shown).toHaveCount(0);
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await expect(board).toBeVisible();
+  await expect(before).toHaveCount(0);
+  await logout(page);
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('123');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(shown).toContainText('5 quick reminders');
-  await page.keyboard.press('Escape');
-  await expect(shown).toHaveCount(0);
+  await expect(before).toContainText('Every vehicle that comes on site is signed in');
+  await page.getByRole('button', { name: 'Got it' }).click();
+  await expect(before).toHaveCount(0);
   await tab(page, 'Audit');
   await expect(page.getByText('Yusuf was shown the 5 notices at the start of the shift').first()).toBeVisible();
 });
 
 test('a vehicle with a notice is signed in, and held until someone is recorded as authorising it', async ({ page }) => {
   await start(page, 'Sign in');
-  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('qi19rvx');
+  await page.getByRole('combobox', { name: 'Registration', exact: true }).fill('qi19rvx');
   await expect(page.getByRole('alert')).toContainText('Stop. There is a notice about QI19 RVX.');
   await expect(page.getByRole('alert')).toContainText('Only the Site Manager or the Dispatch Manager can authorise it.');
   await parcelsVan(page, 'qi19 rvx');
@@ -282,14 +298,14 @@ test('a supervisor posts a notice and takes it down, and an officer cannot', asy
   await page.getByLabel('Who can authorise it').fill('the Site Manager');
   await page.getByRole('button', { name: 'Post notice' }).click();
   await start(page, 'Sign in');
-  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('QI18 ZZT');
+  await page.getByRole('combobox', { name: 'Registration', exact: true }).fill('QI18 ZZT');
   await expect(page.getByRole('alert')).toContainText('Only the Site Manager can authorise it.');
 
   await tab(page, 'Notices');
-  await page.getByLabel('View as').selectOption('OFFICER');
+  await viewAs(page, 'OFFICER');
   await expect(page.getByRole('button', { name: 'Post notice' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Take down' })).toHaveCount(0);
-  await page.getByLabel('View as').selectOption('SUPERVISOR');
+  await viewAs(page, 'SUPERVISOR');
   page.on('dialog', (d) => d.accept());
   await posted.getByRole('button', { name: 'Take down' }).click();
   await expect(posted).toHaveCount(0);
@@ -315,12 +331,12 @@ test('the bay guide says where each load reports and never guesses', async ({ pa
 });
 
 test('an officer cannot export or see the audit trail', async ({ page }) => {
-  await tab(page, 'Traffic');
+  await tab(page, 'Register');
   const file = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await page.getByRole('button', { name: 'CSV' }).click();
   expect((await file).suggestedFilename()).toContain('demo-traffic');
-  await page.getByLabel('View as').selectOption('OFFICER');
-  await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+  await viewAs(page, 'OFFICER');
+  await expect(page.getByRole('button', { name: 'CSV' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Audit' })).toHaveCount(0);
 });
 
@@ -334,7 +350,7 @@ test('a blocked save says Not saved', async ({ page }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  const pages = { '': /, Yusuf$/, 'book-in': 'Sign in a vehicle', 'book-out': 'Sign out a vehicle', yard: 'Live bays', records: 'Excel and PDF', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./ };
+  const pages = { '': /, Yusuf$/, 'book-in': 'Sign in a vehicle', 'book-out': 'Sign out a vehicle', yard: 'Live bays', records: 'Excel and PDF', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./ };
   for (const [path, heading] of Object.entries(pages)) {
     await page.goto(`./#/${path}`);
     // Wait for the page that was asked for, so the one before it is not measured twice.
@@ -408,19 +424,101 @@ test('two vehicles for one bay are stopped, and flagged if a person decides to s
   await desk(page).getByLabel('Why are both going there?').fill('First one leaves in five minutes');
   await page.getByRole('button', { name: 'Allocate Bay 14' }).click();
   await expect(bayTile(page, 'Bay 14')).toContainText('Two vehicles');
-  await tab(page, 'Dashboard');
+  await tab(page, 'Home');
   await expect(page.getByText('Bay 14 has been given to QI74 HVP and QI24 TDW.')).toBeVisible();
 });
 
-test('the dashboard starts a sign in with the plate and finds a vehicle that is leaving', async ({ page }) => {
-  await page.getByLabel('Registration arriving').fill('qi20 dsh');
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Registration', exact: true })).toHaveValue('QI20 DSH');
-  await tab(page, 'Dashboard');
-  await page.getByLabel('Registration leaving').fill('qi74');
+test('Home offers the vehicles on site before anything is typed, and narrows with each letter', async ({ page }) => {
+  const box = page.getByLabel('Registration leaving');
+  const offers = page.getByRole('region', { name: 'Leaving' }).getByRole('option');
+  await expect(offers).toHaveCount(4);
+  await expect(offers.first()).toContainText('QI72 GBR');
+  await box.fill('kes');
+  await expect(offers).toHaveCount(1);
+  await expect(offers).toContainText('Kestrel Lane Logistics');
+  await box.fill('bay 14');
+  await expect(offers.first()).toContainText('QI74 HVP');
+  await box.fill('zzz');
+  await expect(page.getByText('No vehicle on site matches.')).toBeVisible();
+  await box.fill('');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(offers.nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('I have checked this registration')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Harrow Vale Packaging');
+  await expect(page.getByRole('main')).toContainText('QI21 KLG');
+});
+
+test('Sign in starts from a new plate, a load that is due, or a vehicle seen before', async ({ page }) => {
+  const box = page.getByLabel('Registration arriving');
+  const offers = page.getByRole('region', { name: 'Arriving' }).getByRole('option');
+  await box.fill('qi20 dsh');
+  await expect(page.getByText('Not seen before.')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Registration', exact: true })).toHaveValue('QI20 DSH');
+
+  await tab(page, 'Home');
+  await offers.filter({ hasText: '4467' }).click();
+  await expect(page.getByText('Reference 4467 for Kestrel Lane Logistics is filled in')).toBeVisible();
+
+  await tab(page, 'Home');
+  await box.fill('qi23 nwb');
+  await offers.filter({ hasText: 'QI23 NWB' }).click();
+  await expect(page.getByText('Filled in from its last visit')).toBeVisible();
+  // It still has to be looked at.
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('alert')).toContainText('tick the box to confirm its registration');
+  await page.getByLabel('I have looked at the vehicle').check();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByLabel('Company')).toHaveValue('Northwell Haulage');
+});
+
+test('a vehicle that is still here can be edited, and is locked once it is signed out', async ({ page }) => {
+  await tab(page, 'Register');
+  await page.getByRole('link', { name: 'Edit QI74 HVP' }).first().click();
+  const edit = page.getByRole('form', { name: 'Edit QI74 HVP' });
+  await edit.getByLabel('Registration').fill('qi74 hvx');
+  await edit.getByLabel('Company').fill('Stonebeck Transport');
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('alert')).toContainText('Say why it is being changed.');
+  await edit.getByRole('button', { name: 'Typed wrong' }).click();
+  await edit.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('heading', { name: 'QI74 HVX' })).toBeVisible();
+  await expect(page.getByText(/Registration changed from QI74 HVP to QI74 HVX/)).toBeVisible();
+
+  await page.getByRole('main').getByRole('link', { name: 'Sign out' }).click();
+  await page.getByLabel('I have checked this registration').check();
+  await page.getByRole('radio', { name: 'Yes, seen' }).check();
+  await page.getByRole('button', { name: 'Confirm vehicle has left' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'has left' })).toContainText('Bay 14 is free again');
+  await page.getByRole('link', { name: 'See the record' }).click();
+  await expect(page.getByText('This record is locked.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: /Edit|Add an entry/ })).toHaveCount(0);
+  await page.goto(page.url() + '?edit=1');
+  await expect(page.getByRole('form')).toHaveCount(0);
+  await tab(page, 'Register');
+  await expect(page.getByRole('link', { name: 'Edit QI74 HVX' })).toHaveCount(0);
+});
+
+test('Home confirms an entry in one press, but never for a vehicle that has no bay', async ({ page }) => {
+  const next = page.getByRole('region', { name: 'Do next' });
+  await expect(next.getByRole('button', { name: /^Confirm entry/ })).toHaveCount(1);
+  await next.getByRole('button', { name: 'Confirm entry for QI25 KSL' }).click();
+  await expect(page.getByText('QI25 KSL is in, going to Bay 1')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Bay 1, in use by QI25 KSL' })).toBeVisible();
+});
+
+test('the register downloads as an Excel file with the rows on screen', async ({ page }) => {
+  await tab(page, 'Register');
+  await page.getByLabel('Search').fill('QI23 NWB');
+  await expect(page.getByText('4 entries')).toBeVisible();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Excel' }).click();
+  const got = await file;
+  expect(got.suggestedFilename()).toBe('gatehouse-register-2026-12-27.xlsx');
+  const rows = await readSheet(readFileSync(await got.path()));
+  expect(rows).toHaveLength(5);
+  expect(rows[1]).toContain('QI23 NWB');
 });
 
 test('instructions pass to the next officer at login and stay until done', async ({ page }) => {
@@ -431,11 +529,11 @@ test('instructions pass to the next officer at login and stay until done', async
   await page.getByRole('button', { name: 'Add instruction' }).click();
   await page.getByLabel('Who is taking over').fill('Night officer');
   await page.getByRole('button', { name: 'Hand over' }).click();
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await logout(page);
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('123');
   await page.getByRole('button', { name: 'Log in' }).click();
-  await expect(page.getByRole('dialog')).toContainText('Ring Dispatch at 20:30');
+  await expect(page.getByRole('region', { name: 'Before you start' })).toContainText('Ring Dispatch at 20:30');
   await page.getByRole('button', { name: 'Got it' }).click();
   const left = page.getByRole('region', { name: 'Left for you by the last shift' });
   await expect(left).toContainText('Ring Dispatch at 20:30');
@@ -490,6 +588,6 @@ test('a linked Excel file is written again after each change, and a day exports 
     expect(got.suggestedFilename()).toBe(`gatehouse-2026-12-27.${ending}`);
     expect(readFileSync(await got.path()).toString('latin1').startsWith(magic)).toBe(true);
   }
-  await page.getByLabel('View as').selectOption('OFFICER');
+  await viewAs(page, 'OFFICER');
   await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeDisabled();
 });

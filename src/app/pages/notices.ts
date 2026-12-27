@@ -1,15 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
 
 @Component({
-  imports: [FormsModule, Icon, FORMAT],
+  imports: [FormsModule, RouterLink, Icon, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Notices</h1><p>Quick reminders for whoever is on duty. Each one is shown at the start of a shift, stays on the dashboard, and comes up again in Sign in where it applies.</p></div>
-        <div class="row no-print"><button type="button" class="btn" (click)="store.reopenNotices()"><app-icon name="bell" />Show the start-of-shift notices</button></div></header>
+      <header class="pagehead"><div><h1>Notices</h1><p>Quick reminders for whoever is on duty. Each one is shown at the start of a shift, stays on Home, and comes up again in Sign in where it applies.</p></div>
+        <div class="row no-print"><a class="btn" routerLink="/" (click)="store.noticesShown.set(false)"><app-icon name="bell" />Show them on Home again</a></div></header>
 
       <div class="split">
         <div class="stack">
@@ -22,7 +23,7 @@ import { Icon } from '../ui/icon';
                 <div class="row tags">
                   @if (n.registration) { <span class="plate">{{ n.registration }}</span><span class="badge stop">Stopped at Sign in until someone authorises it</span> }
                   @if (n.collections) { <span class="badge wait">Repeated beside every collection</span> }
-                  @if (!n.registration && !n.collections) { <span class="badge">Start of shift and dashboard</span> }
+                  @if (!n.registration && !n.collections) { <span class="badge">Start of shift and Home</span> }
                 </div>
                 <p class="muted small">Posted by {{ n.postedBy }}, {{ n.postedAt | ukDate }} at {{ n.postedAt | ukTime }}.</p>
               </div>

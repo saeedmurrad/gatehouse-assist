@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ColumnId, COLUMNS, table } from '../../core/register';
-import { ukDate, ukDay, ukTime, ukWeekday } from '../../core/text';
-import { download, toExcel, toPdf } from '../files';
+import { ColumnId, COLUMNS, Table, table } from '../../core/register';
+import { ukDay, ukWeekday } from '../../core/text';
+import { Exporter } from '../exporter';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
@@ -58,7 +58,7 @@ import { Workbook } from '../workbook';
           <fieldset><legend>Columns</legend>
             @for (c of columns; track c.id) { <label class="check col"><input type="checkbox" [ngModel]="book.saveAs().columns.includes(c.id)" (ngModelChange)="column(c.id, $event)" /><span>{{ c.head }}</span></label> }
           </fieldset>
-          <p class="note">This is a starting layout. Tell us the sheets, columns and order you use now, and the live system can be set to match.</p>
+          <p class="muted small">Tick what you want to see. The file opens in Excel with the same columns every time.</p>
         </aside>
       </div>
     </div>
@@ -75,6 +75,7 @@ import { Workbook } from '../workbook';
 export class Records {
   protected readonly store = inject(Store);
   protected readonly book = inject(Workbook);
+  private readonly exporter = inject(Exporter);
   protected readonly columns = COLUMNS;
   protected readonly today = computed(() => ukDay(this.store.clock()));
   protected readonly day = signal(ukDay(this.store.clock()));
@@ -98,15 +99,7 @@ export class Records {
     const t = kind === 'xlsx' ? this.book.tables() : [table(this.store.site, this.all(), this.book.saveAs().columns, 'Register', 'Gatehouse register')];
     return this.make(kind, t, `gatehouse-register-${this.today()}`, `Exported all ${this.all().length} entries`);
   }
-  private async make(kind: 'xlsx' | 'pdf', tables: ReturnType<typeof table>[], name: string, summary: string) {
-    const r = this.store.run((c) => c.recordExport(`${summary} to ${kind === 'xlsx' ? 'Excel' : 'PDF'}`));
-    if (!r.ok) return this.store.say(r.error);
-    const now = new Date().toISOString();
-    try {
-      download(kind === 'xlsx' ? await toExcel(tables) : await toPdf(tables, this.store.site.siteName, `${ukDate(now)} ${ukTime(now)}`), `${name}.${kind}`);
-      this.store.say(`${kind === 'xlsx' ? 'Excel file' : 'PDF'} downloaded`);
-    } catch {
-      this.store.say('The file could not be made. Check the connection and try again.');
-    }
+  private make(kind: 'xlsx' | 'pdf', tables: Table[], name: string, summary: string) {
+    return this.exporter.make(kind, tables, name, summary);
   }
 }

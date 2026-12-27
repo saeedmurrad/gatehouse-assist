@@ -1,8 +1,8 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { emptyDraft, Gatehouse } from '../../core/gatehouse';
-import { Activity, Draft } from '../../core/types';
+import { emptyDraft, Gatehouse, VehicleDetails } from '../../core/gatehouse';
+import { Activity, Draft, VehicleType } from '../../core/types';
 import { Store } from '../store';
 import { EntryEditor } from '../ui/entry-editor';
 import { CallTracker } from '../ui/call-tracker';
@@ -18,16 +18,32 @@ import { YardMap } from '../ui/yard-map';
     @if (visit(); as v) {
       <div class="stack">
         <header class="pagehead">
-          <div class="row"><h1 class="plate lg">{{ v.registration }}</h1><div><p class="strong" style="font-size: 18px; margin: 0; color: var(--text)">{{ v.company }}</p><p style="margin: 0">{{ v.vehicle | words }}{{ v.trailer ? ', trailer ' + v.trailer : '' }}</p></div></div>
+          <div class="row"><h1 class="plate lg">{{ v.registration }}</h1><div><p class="strong" style="font-size: 18px; margin: 0; color: var(--text)">{{ v.company }}</p><p style="margin: 0">{{ v.vehicle | words }}{{ v.trailer && v.vehicle === 'ARTIC' ? ', trailer ' + v.trailer : '' }}</p></div></div>
           <div class="row no-print">
+            @if (isOpen() && panel() !== 'vehicle') { <button type="button" class="btn lg" (click)="editVehicle()"><app-icon name="pencil" />Edit</button> }
             @if (v.status === 'AT_GATE') {
               <button type="button" class="btn primary lg" [disabled]="!canEnter() || blocked() || needsAuthority()" (click)="act(enter, 'Entry confirmed')"><app-icon name="check" />Confirm vehicle entered</button>
               <button type="button" class="btn danger lg" (click)="panel.set('cancel')">Cancel visit</button>
             }
-            @if (v.status === 'ON_SITE') { <a class="btn primary lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Sign out</a> }
+            @if (v.status === 'ON_SITE') { <a class="btn out lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Sign out</a> }
           </div>
         </header>
+        @if (!isOpen()) { <p class="note locked"><app-icon name="lock" /><span><b>This record is locked.</b> {{ v.status === 'CANCELLED' ? 'The visit was cancelled' : 'The vehicle has been signed out' }}, so it can no longer be edited.</span></p> }
         @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
+        @if (panel() === 'vehicle') {
+          <form class="panel stack editing" aria-labelledby="edit-title" (ngSubmit)="saveVehicle()">
+            <div><h2 id="edit-title">Edit {{ v.registration }}</h2><p class="muted">You can change this until the vehicle is signed out. The old details stay in the audit.</p></div>
+            <div class="fields">
+              <label class="field"><span>Registration</span><input class="reg small" name="registration" autocomplete="off" [ngModel]="details().registration" (ngModelChange)="change({ registration: $event })" /></label>
+              <label class="field"><span>Company</span><input name="company" list="edit-companies" autocomplete="off" [ngModel]="details().company" (ngModelChange)="change({ company: $event })" /></label><datalist id="edit-companies">@for (c of store.site.companies; track c.name) { <option [value]="c.name"></option> }</datalist>
+              <label class="field"><span>Vehicle</span><select name="type" [ngModel]="details().vehicle" (ngModelChange)="changeType($event)">@for (t of types; track t) { <option [value]="t">{{ t | words }}</option> }</select></label>
+              @if (details().vehicle === 'ARTIC') { <label class="field"><span>Trailer number</span><input name="trailer" autocomplete="off" [ngModel]="details().trailer" (ngModelChange)="change({ trailer: $event })" /></label> }
+            </div>
+            <div class="field"><label for="why">Why is it changing?</label><input id="why" name="why" autocomplete="off" [ngModel]="reason()" (ngModelChange)="reason.set($event)" />
+              <div class="chips">@for (w of whys; track w) { <button type="button" class="chip" [class.on]="reason() === w" (click)="reason.set(w)">{{ w }}</button> }</div></div>
+            <div class="row"><button class="btn primary">Save changes</button><button type="button" class="btn" (click)="close()">Cancel</button><span class="muted small">To change the load, reference or bay, use Edit on the entry below.</span></div>
+          </form>
+        }
         @if (v.status === 'AT_GATE' && needsAuthority()) {
           <form class="note stop stack tight" (ngSubmit)="authorise()">
             <p><b>Keep {{ v.registration }} at the gate. It is not authorised to enter.</b> Only {{ restriction()!.authorisers }} can authorise it. Call them, then record who said yes.</p>
@@ -82,7 +98,7 @@ import { YardMap } from '../ui/yard-map';
                 @if (a.status === 'AWAITING') { <button type="button" [class]="needsCall(a) ? 'btn' : 'btn primary'" (click)="edit(a)"><app-icon name="pencil" [size]="16" />Complete details</button> }
                 @if (a.status === 'BOOKED') {
                   <a class="btn" [routerLink]="['/pass', a.id]"><app-icon name="printer" [size]="16" />Gate pass</a>
-                  <button type="button" class="btn" (click)="edit(a)">Correct details</button>
+                  <button type="button" class="btn" (click)="edit(a)"><app-icon name="pencil" [size]="16" />Edit entry</button>
                 }
                 @if (isOpen() && (a.status === 'AWAITING' || a.status === 'BOOKED') && !needsCall(a)) { <a class="btn" routerLink="/yard" [queryParams]="{ visit: v.id }"><app-icon name="warehouse" [size]="16" />{{ a.reportingPoint ? 'Move bay' : 'Give a bay' }}</a> }
                 @for (p of store.records().passes(a.id); track p.id) { <span class="muted small">{{ p.result === 'PRINTED' ? 'Pass printed' : 'Manual form used' }} at {{ p.at | ukTime }}</span> }
@@ -101,26 +117,25 @@ import { YardMap } from '../ui/yard-map';
             <div class="row"><button type="button" class="btn primary" (click)="saveNew()">Add entry</button><button type="button" class="btn" (click)="close()">Cancel</button></div>
           </section>
         }
-        @if (panel(); as p) {
+        @if (panel() === 'cancel') {
           <section class="panel stack">
-            <h2>{{ p === 'cancel' ? 'Cancel this visit' : 'Correct the registration' }}</h2>
-            @if (p === 'registration') { <label class="field"><span>Correct registration</span><input class="reg" [ngModel]="newRegistration()" (ngModelChange)="newRegistration.set($event)" autocomplete="off" /></label> }
+            <h2>Cancel this visit</h2>
             <label class="field"><span>Reason</span><input [ngModel]="reason()" (ngModelChange)="reason.set($event)" autocomplete="off" /></label>
-            <div class="row"><button type="button" [class]="p === 'cancel' ? 'btn danger' : 'btn primary'" (click)="confirmPanel(p)">{{ p === 'cancel' ? 'Cancel visit' : 'Save registration' }}</button>
-              <button type="button" class="btn" (click)="close()">{{ p === 'cancel' ? 'Keep visit' : 'Cancel' }}</button></div>
+            <div class="row"><button type="button" class="btn danger" (click)="cancel()">Cancel visit</button><button type="button" class="btn" (click)="close()">Keep visit</button></div>
           </section>
         }
         @if (isOpen() && !editing() && !panel()) {
-          <div class="row"><button type="button" class="btn" (click)="startNew()"><app-icon name="plus" [size]="16" />Add an entry</button><button type="button" class="btn" (click)="panel.set('registration')">Correct registration</button></div>
+          <div class="row"><button type="button" class="btn" (click)="startNew()"><app-icon name="plus" [size]="16" />Add an entry</button></div>
         }
 
         <section class="panel"><div class="phead"><h2>What happened</h2></div>
           <ul class="log">@for (e of history(); track e.id) { <li><span class="when">{{ e.at | ukTime }}</span><span>{{ e.summary }}<br /><span class="muted small">{{ e.actor }}, {{ e.at | ukDate }}</span></span></li> }</ul>
         </section>
       </div>
-    } @else { <div class="stack"><h1>Visit not found</h1><p>It may have been cleared when the dummy data was restored. <a routerLink="/">Go to the dashboard</a>.</p></div> }
+    } @else { <div class="stack"><h1>Visit not found</h1><p>It may have been cleared when the dummy data was restored. <a routerLink="/">Go to Home</a>.</p></div> }
   `,
   styles: `
+    .locked { display: flex; gap: 12px; align-items: center; } .editing { border-color: var(--primary); } input.reg.small { min-height: 44px; font-size: 21px; }
     .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
     .journey li { border-top: 4px solid var(--line-strong); padding-top: 10px; display: grid; position: relative; }
     .journey li::before { content: ''; position: absolute; top: -9px; left: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--line-strong); }
@@ -131,6 +146,8 @@ import { YardMap } from '../ui/yard-map';
 })
 export class VisitPage {
   readonly id = input.required<string>();
+  /** From the address: start with the vehicle's details open for editing. */
+  readonly editNow = input<string>(undefined, { alias: 'edit' });
   protected readonly store = inject(Store);
   protected readonly visit = computed(() => this.store.records().visit(this.id()));
   protected readonly about = computed(() => this.store.records().openInstructions().filter((i) => i.visitId === this.id()));
@@ -147,12 +164,21 @@ export class VisitPage {
   protected needsCall = (a: Activity) =>
     a.status === 'AWAITING' && !a.reportingPoint && a.snapshot.evaluation.fields.reportingPoint.kind === 'ADVICE' && a.snapshot.evaluation.ask === `the ${this.store.site.calls.team}`;
   protected readonly editing = signal('');
-  protected readonly panel = signal<'' | 'cancel' | 'registration'>('');
+  protected readonly panel = signal<'' | 'cancel' | 'vehicle'>('');
   protected readonly draft = signal<Draft>(emptyDraft('COLLECTING'));
   protected readonly reason = signal('');
-  protected readonly newRegistration = signal('');
+  protected readonly details = signal<VehicleDetails>({ registration: '', company: '', vehicle: 'ARTIC', trailer: '' });
+  protected readonly types: VehicleType[] = ['VAN', 'RIGID', 'ARTIC', 'OTHER'];
+  protected readonly whys = ['Typed wrong', 'Driver corrected it', 'Trailer swapped'];
   protected readonly error = signal('');
   private requestId = '';
+
+  constructor() {
+    // Opened from an Edit button elsewhere.
+    effect(() => {
+      if (this.editNow() && untracked(this.isOpen)) untracked(() => this.editVehicle());
+    });
+  }
 
   protected readonly enter = (c: Gatehouse) => c.confirmEntry(this.id(), this.visit()!.rowVersion);
   protected authorise() {
@@ -191,8 +217,24 @@ export class VisitPage {
   protected saveNew() {
     this.act((c) => c.addActivity(this.id(), this.visit()!.rowVersion, this.draft(), this.requestId), 'Entry added');
   }
-  protected confirmPanel(p: 'cancel' | 'registration') {
-    if (p === 'cancel') this.act((c) => c.cancelVisit(this.id(), this.visit()!.rowVersion, this.reason()), 'Visit cancelled');
-    else this.act((c) => c.correctRegistration(this.id(), this.visit()!.rowVersion, this.newRegistration(), this.reason()), 'Registration corrected');
+  protected editVehicle() {
+    this.close();
+    const { registration, company, vehicle, trailer } = this.visit()!;
+    this.details.set({ registration, company, vehicle, trailer });
+    this.panel.set('vehicle');
+  }
+  protected change(part: Partial<VehicleDetails>) {
+    this.details.update((d) => ({ ...d, ...part }));
+  }
+  protected changeType(vehicle: VehicleType) {
+    const own = this.visit()!;
+    // Only an artic has a trailer number. The others carry the word that the register uses for them.
+    this.change({ vehicle, trailer: vehicle === own.vehicle ? own.trailer : vehicle === 'ARTIC' ? '' : vehicle === 'OTHER' ? '' : vehicle });
+  }
+  protected saveVehicle() {
+    this.act((c) => c.editVehicle(this.id(), this.visit()!.rowVersion, this.details(), this.reason()), 'Changes saved');
+  }
+  protected cancel() {
+    this.act((c) => c.cancelVisit(this.id(), this.visit()!.rowVersion, this.reason()), 'Visit cancelled');
   }
 }

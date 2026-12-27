@@ -8,6 +8,9 @@ The example site is called Flower Company. Every haulier, customer, vehicle, per
 
 - Shows a plan of the yard with every vehicle drawn where it was sent, and the route to its bay.
 - Books vehicles in over four short steps, suggests the booking details and says why.
+- Opens on a view of the gate, with the vehicles waiting at it, and one button for each thing to do next.
+- Offers suggestions before anything is typed: the vehicles on site when signing out, and the loads due or vehicles seen before when signing in.
+- Lets any vehicle that is still here be edited, with the reason kept in the audit. Once it is signed out the record is locked.
 - Never guesses a bay. Where a person has to name it, the officer calls, and the app records who answered.
 - Times radio calls. A fallback route is offered only after three calls go unanswered.
 - Makes two entries when a vehicle delivers and collects, with unloading first.
@@ -17,14 +20,14 @@ The example site is called Flower Company. Every haulier, customer, vehicle, per
 - Checks a job reference against the plan, on its own screen and inside Sign in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
 - Has a bay guide that says where each kind of load reports. It is made from the same rules Sign in uses, so the two cannot disagree.
 - Shows live bays on a plan of the yard: free, allocated or in use, by which vehicle and since when. An officer allocates, moves or frees a bay, the vehicle is drawn driving to it, and a second vehicle for a taken bay is stopped until someone gives a reason. It shows where vehicles were sent and does not track them.
-- Passes instructions to the next officer. They appear at login and stay on the dashboard until marked done.
+- Passes instructions to the next officer. They appear at login and stay on Home until marked done.
 - Offers quick tips beside the work and from the menu on every screen.
 - Keeps an Excel file in step with the register (Chrome or Edge on a computer), and exports a day or the whole register to Excel or PDF. The file is written from the app and never read back.
 - Installs as an app and opens without a connection.
-- Shows the gatehouse notices to whoever logs in, keeps them on the dashboard and repeats them in Sign in at the step they apply to. A supervisor posts them and takes them down.
+- Shows the gatehouse notices to whoever logs in, keeps them on Home and repeats them in Sign in at the step they apply to. A supervisor posts them and takes them down.
 - Holds a vehicle at the gate when a notice says it needs authorisation, until the officer records who gave it.
 - Records shift handovers against a short checklist.
-- Includes a dashboard, traffic register, printable gate pass, searchable rulebook and audit trail.
+- Includes a searchable register that downloads or shares as an Excel file, a printable gate pass, a rulebook and an audit trail.
 
 It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle. Where a vehicle needs authorisation, it records the person who gave it.
 
@@ -63,7 +66,7 @@ The published site is the contents of `dist/gatehouse-assist/browser`, pushed to
 
 - Icons are from [Lucide](https://lucide.dev), under the ISC licence.
 - Excel files are read with [read-excel-file](https://gitlab.com/catamphetamine/read-excel-file), under the MIT licence.
-- Fonts are Hanken Grotesk and Barlow Semi Condensed, under the SIL Open Font Licence, packaged by [Fontsource](https://fontsource.org).
+- Fonts are Bricolage Grotesque, Hanken Grotesk and Barlow Semi Condensed, under the SIL Open Font Licence, packaged by [Fontsource](https://fontsource.org).
 
 ## Security
 

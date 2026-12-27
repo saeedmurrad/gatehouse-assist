@@ -90,7 +90,7 @@ export interface YardPlan {
   /** Where the plan starts from the top, when it is not 0. */
   top?: number;
   /** Shapes drawn back to front. The kind picks the paint. */
-  shapes: { kind: 'verge' | 'tarmac' | 'road' | 'fence' | 'kerb' | 'lane' | 'marking' | 'shadow' | 'roof' | 'ridge' | 'shutter'; d: string }[];
+  shapes: { kind: 'verge' | 'grass' | 'tree' | 'tarmac' | 'road' | 'fence' | 'kerb' | 'lane' | 'marking' | 'shadow' | 'roof' | 'ridge' | 'shutter'; d: string }[];
   /** Text on the plan. A short form is used on small plans. */
   labels: { kind: 'zone' | 'ground' | 'bay'; text: string; short?: string; x: number; y: number; shortX?: number }[];
   /** The road in, from the edge of the plan to the gate. Each place's own route carries on from it. */

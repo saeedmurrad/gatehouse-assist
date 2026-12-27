@@ -1,6 +1,7 @@
 import { changedFields, evaluate, missingItems } from './engine';
 import { placeFor, usesOf, whereIs } from './places';
 import { referenceKey } from './plan';
+import { leaving, Leaving, Seen, seenBefore } from './suggest';
 import { csvCell, elapsed, minutesBetween, nameKey, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
 import {
   Activity, Actor, AuditEvent, BayState, BayUse, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Instruction, InstructionDraft, Notice, NoticeDraft, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
@@ -18,6 +19,12 @@ export interface Storage {
   read(): State | null;
   /** Must throw when the write did not happen. */
   write(state: State): void;
+}
+export interface VehicleDetails {
+  registration: string;
+  company: string;
+  vehicle: VehicleType;
+  trailer: string;
 }
 export interface NewVisit {
   requestId: string;
@@ -125,6 +132,18 @@ export class Gatehouse {
   findOpen(registration: string): VisitView[] {
     const key = registrationKey(registration);
     return key ? this.openVisits().filter((v) => v.registrationKey.includes(key)) : [];
+  }
+  /** Vehicles on site to offer at sign out, by plate, haulier, bay, trailer or reference. */
+  leaving(typed = ''): Leaving[] {
+    return leaving(this.content, this.openVisits(), typed);
+  }
+  /** What to offer at sign in: loads still to come on today's plan, and vehicles that have been before. */
+  arriving(typed = ''): { due: PlanLoadView[]; seen: Seen[] } {
+    const [key, words] = [referenceKey(typed), nameKey(typed)];
+    const due = this.plans(ukDay(this.now())).flatMap((p) => p.loads)
+      .filter((l) => l.progress === 'DUE' && (!typed.trim() || (key.length > 1 && l.key.includes(key)) || (!!words && nameKey(l.haulier).startsWith(words))))
+      .sort((a, b) => (a.dueIn ?? Infinity) - (b.dueIn ?? Infinity));
+    return { due, seen: seenBefore(this.content, this.state.visits, (v) => this.view(v), typed) };
   }
   openWithExactly(registration: string): VisitView[] {
     const key = registrationKey(registration);
@@ -493,16 +512,36 @@ export class Gatehouse {
     return this.visit(visitId)!;
   }
 
-  correctRegistration(visitId: string, rowVersion: number, registration: string, reason: string): VisitView {
+  /**
+   * Corrects what was recorded about the vehicle, while it is still here. The bay and the paperwork stay as they were
+   * given: those belong to each load and are changed there. Once the vehicle has left, nothing can be changed.
+   */
+  editVehicle(visitId: string, rowVersion: number, next: VehicleDetails, reason: string): VisitView {
     this.change((s) => {
       const visit = this.editable(s, visitId, rowVersion);
-      if (!registrationKey(registration)) throw new GatehouseError('INVALID', 'Enter the registration.');
-      if (!reason.trim()) throw new GatehouseError('INVALID', 'Give a reason for the correction.');
+      const clean = { registration: tidy(next.registration).toUpperCase(), company: tidy(next.company), vehicle: next.vehicle, trailer: tidy(next.trailer) };
+      if (!registrationKey(clean.registration)) throw new GatehouseError('INVALID', 'Enter the registration.');
+      if (!clean.company) throw new GatehouseError('INVALID', 'Enter the company.');
+      if (clean.vehicle === 'ARTIC' && visit.trailer && !clean.trailer) throw new GatehouseError('INVALID', 'Enter the trailer number.');
       const before = structuredClone(visit);
-      visit.registration = tidy(registration).toUpperCase();
-      visit.registrationKey = registrationKey(registration);
+      const named = { registration: 'Registration', company: 'Company', vehicle: 'Vehicle', trailer: 'Trailer' } as const;
+      const changed = (Object.keys(named) as (keyof VehicleDetails)[]).filter((k) => clean[k] !== visit[k]);
+      if (!changed.length) throw new GatehouseError('INVALID', 'Nothing has been changed yet.');
+      if (!reason.trim()) throw new GatehouseError('INVALID', 'Say why it is being changed.');
+      const twin = s.visits.find((v) => v.id !== visitId && isOpen(v) && v.registrationKey === registrationKey(clean.registration));
+      if (twin && registrationKey(clean.registration) !== visit.registrationKey) throw new GatehouseError('DUPLICATE_OPEN', `${twin.registration} is already here on another visit.`, twin.id);
+      Object.assign(visit, clean, { registrationKey: registrationKey(clean.registration) });
+      if (clean.trailer !== before.trailer) {
+        for (const a of s.activities.filter((x) => x.visitId === visitId && isLive(x))) {
+          // A delivery is booked under its trailer number, so the reference follows it.
+          if (before.trailer && a.reference === before.trailer) a.reference = clean.trailer;
+          a.trailer = clean.trailer;
+        }
+      }
       visit.rowVersion++;
-      this.log(s, 'visit', visitId, visitId, 'CORRECTION', `Registration changed from ${before.registration} to ${visit.registration}: ${tidy(reason)}`, before, visit);
+      const words = { VAN: 'van', RIGID: 'rigid', ARTIC: 'artic', OTHER: 'other' };
+      const say = (k: keyof VehicleDetails, v: Visit) => (k === 'vehicle' ? words[v.vehicle] : v[k] || 'blank');
+      this.log(s, 'visit', visitId, visitId, 'CORRECTION', `${changed.map((k) => `${named[k]} changed from ${say(k, before)} to ${say(k, visit)}`).join('. ')}: ${tidy(reason)}`, before, visit);
     });
     return this.visit(visitId)!;
   }
@@ -867,7 +906,7 @@ export class Gatehouse {
     const visit = s.visits.find((v) => v.id === visitId);
     if (!visit) throw new GatehouseError('NOT_FOUND', 'That visit no longer exists.');
     if (visit.rowVersion !== rowVersion) throw new GatehouseError('CONFLICT', 'Someone else changed this visit while you had it open. The latest version is shown now. Check it, then try again.');
-    if (!isOpen(visit)) throw new GatehouseError('INVALID', 'This visit is closed.');
+    if (!isOpen(visit)) throw new GatehouseError('INVALID', 'This vehicle has left, so its record is locked.');
     return visit;
   }
   private assess(visit: Visit, draft: Draft, first: boolean) {

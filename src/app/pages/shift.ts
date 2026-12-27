@@ -28,7 +28,7 @@ import { Tips } from '../ui/tips';
               <app-instructions [items]="received()" /><p class="muted small after">Anything not marked done goes on to the next officer.</p></section>
           }
           <section class="panel stack" aria-labelledby="next">
-            <div><h2 id="next">Instructions for the next officer</h2><p class="muted">They see these as soon as they log in, and each one stays on their dashboard until it is marked done.</p></div>
+            <div><h2 id="next">Instructions for the next officer</h2><p class="muted">They see these as soon as they log in, and each one stays on their Home screen until it is marked done.</p></div>
             @if (drafts().length) { <app-instructions [items]="drafts()" /> }
             <form class="add stack tight" (ngSubmit)="add()">
               <label class="field"><span>What should they do?</span><textarea name="text" rows="2" [ngModel]="text()" (ngModelChange)="text.set($event)" placeholder="For example: ring Dispatch at 20:30 about the late collection"></textarea></label>
@@ -74,10 +74,10 @@ import { Tips } from '../ui/tips';
     </div>
   `,
   styles: `
-    .hero { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center; justify-content: space-between; background: #101418; color: #b9c1cc; border-radius: 16px; padding: 26px 28px; box-shadow: inset 0 0 0 1px #ffffff14; }
+    .hero { display: flex; flex-wrap: wrap; gap: 20px 40px; align-items: center; justify-content: space-between; background: var(--hero); color: var(--hero-text); border-radius: 22px; padding: 26px 28px;  }
     .hero h1 { color: #fff; } .lead-in { flex: 1 1 320px; max-width: 46ch; } .lead-in p { margin-top: 6px; }
     .hero dl { display: flex; flex-wrap: wrap; gap: 14px 32px; margin: 0; } .hero dl div { display: flex; flex-direction: column-reverse; } .hero dt { font-size: 13px; }
-    .hero dd { margin: 0; color: #fff; font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; } .hero dd i { font-style: normal; font-size: 18px; color: #8d97a5; }
+    .hero dd { margin: 0; color: #fff; font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; } .hero dd i { font-style: normal; font-size: 18px; color: #a9c7b1; }
     .hero .hot dd { color: #ffc65c; }
     .after { margin-top: 12px; }
     .add { background: var(--sunken); border: 1px solid var(--line); border-radius: 11px; padding: 14px; } .add select { flex: 1 1 200px; width: auto; } .add textarea { min-height: 64px; }

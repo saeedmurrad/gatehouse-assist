@@ -10,7 +10,7 @@ export const routes: Routes = [
     path: '',
     canActivate: [signedIn],
     children: [
-      { path: '', title: 'Dashboard | Gatehouse Assist demo', loadComponent: () => import('./pages/dashboard').then((m) => m.Dashboard) },
+      { path: '', title: 'Home | Gatehouse Assist demo', loadComponent: () => import('./pages/home').then((m) => m.Home) },
       { path: 'book-in', title: 'Sign in | Gatehouse Assist demo', loadComponent: () => import('./pages/book-in').then((m) => m.BookIn) },
       { path: 'book-out', title: 'Sign out | Gatehouse Assist demo', loadComponent: () => import('./pages/book-out').then((m) => m.BookOut) },
       { path: 'visit/:id', title: 'Visit | Gatehouse Assist demo', loadComponent: () => import('./pages/visit').then((m) => m.VisitPage) },
@@ -20,7 +20,7 @@ export const routes: Routes = [
       { path: 'plan', title: 'Daily plan | Gatehouse Assist demo', loadComponent: () => import('./pages/plan').then((m) => m.PlanPage) },
       { path: 'bays', title: 'Bay guide | Gatehouse Assist demo', loadComponent: () => import('./pages/bays').then((m) => m.BayGuide) },
       { path: 'notices', title: 'Notices | Gatehouse Assist demo', loadComponent: () => import('./pages/notices').then((m) => m.NoticesPage) },
-      { path: 'traffic', title: 'Traffic | Gatehouse Assist demo', loadComponent: () => import('./pages/traffic').then((m) => m.Traffic) },
+      { path: 'traffic', title: 'Register | Gatehouse Assist demo', loadComponent: () => import('./pages/traffic').then((m) => m.Traffic) },
       { path: 'rulebook', title: 'Rulebook | Gatehouse Assist demo', loadComponent: () => import('./pages/rulebook').then((m) => m.Rulebook) },
       { path: 'shift', title: 'Handover | Gatehouse Assist demo', loadComponent: () => import('./pages/shift').then((m) => m.Shift) },
       { path: 'emergency', title: 'Emergency | Gatehouse Assist demo', loadComponent: () => import('./pages/emergency').then((m) => m.Emergency) },

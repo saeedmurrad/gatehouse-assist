@@ -112,7 +112,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
     .flat { border-radius: 0; }
     .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 12px 20px; font-size: 13px; color: var(--muted); }
     .key { width: 16px; height: 12px; border-radius: 3px; border: 1.5px solid #2fae6b; background: #3ddc8433; } .key:not(:first-child) { margin-left: 12px; }
-    .key.ALLOCATED { border: 1.5px dashed #8d6bf0; background: #a78bfa33; } .key.IN_USE { border-color: #5b6470; background: #5b647055; }
+    .key.ALLOCATED { border: 1.5px dashed #2b62b8; background: #2b62b826; } .key.IN_USE { border-color: #5b6470; background: #5b647055; }
     .tally { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
     .tally li { display: flex; align-items: baseline; gap: 5px; padding: 4px 12px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); font-size: 13.5px; font-weight: 550; }
     .tally b { font-size: 17px; font-variant-numeric: tabular-nums; }
@@ -137,7 +137,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
   `,
 })
 export class YardPage {
-  /** From the address, when opened from a visit or the dashboard. */
+  /** From the address, when opened from a visit or Home. */
   readonly visitParam = input<string>(undefined, { alias: 'visit' });
   protected readonly store = inject(Store);
   protected readonly names = NAMES;

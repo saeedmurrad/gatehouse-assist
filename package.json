@@ -16,6 +16,7 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@fontsource-variable/bricolage-grotesque": "^6.0.1",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/barlow-semi-condensed": "^6.0.1",
     "jspdf": "^4.2.1",

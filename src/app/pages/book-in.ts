@@ -3,25 +3,18 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { missingItems } from '../../core/engine';
 import { emptyDraft } from '../../core/gatehouse';
-import { Draft, Purpose, VehicleType } from '../../core/types';
+import { Draft, PlanLoadView, Purpose, VehicleType, VisitView } from '../../core/types';
 import { Store } from '../store';
 import { EntryEditor } from '../ui/entry-editor';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
 import { Tips } from '../ui/tips';
+import { Offer, PlateSearch } from '../ui/plate-search';
+import { Lorry } from '../ui/vehicle';
 import { YardMap } from '../ui/yard-map';
 
-/** Side views drawn on a 74 by 34 grid. */
-const SHAPES: Record<VehicleType, string> = {
-  VAN: 'M6 26V12a3 3 0 0 1 3-3h30l12 8 7 2a3 3 0 0 1 2 3v4zM42 11v7h10',
-  RIGID: 'M4 26V6h38v20zM44 26V12h12l8 8v6z',
-  ARTIC: 'M2 24V5h46v19zM51 26V10h10l8 9v7z',
-  OTHER: 'M8 26V14h22v-6h14l10 9 10 2v7z',
-};
-const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 54], ARTIC: [10, 20, 40, 60], OTHER: [20, 52] };
-
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, Icon, Tips, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, Icon, Lorry, PlateSearch, Tips, YardMap, FORMAT],
   template: `
     <div class="stack">
       <header class="pagehead"><div><h1>Sign in a vehicle</h1><p>Four short steps. Nothing is saved until the last one.</p></div></header>
@@ -31,14 +24,16 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
         }
       </ol>
       @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
-      @if (fromPlan && step() < 3) { <p class="note ok"><b>From the daily plan.</b> Reference {{ fromPlan }} for {{ company() }} is filled in as a standard collection. Check the vehicle as usual.</p> }
+      @if (fromPlan() && step() < 3) { <p class="note ok"><b>From the daily plan.</b> Reference {{ fromPlan() }} for {{ company() }} is filled in as a standard collection. Check the vehicle as usual.</p> }
+
+      @if (last(); as l) { @if (step() < 3) { <p class="note ok"><b>Filled in from its last visit, on {{ l | ukDate }}.</b> Change anything that is different today.</p> } }
 
       @if (step() < 3) {
         <div class="split">
           @if (step() === 1) {
-            <form class="panel stack" (ngSubmit)="toCompany()">
-              <label class="field"><span>Registration</span>
-                <input class="reg" name="reg" autocomplete="off" placeholder="AB12 CDE" [ngModel]="registration()" (ngModelChange)="registration.set($event); checked.set(false)" /></label>
+            <div class="panel stack">
+              <app-plate-search way="IN" label="Registration" [text]="registration()" (textChange)="typed($event)" [open]="!taken()" (chosen)="take($event)" (typed)="taken.set(true)" />
+            <form class="stack" (ngSubmit)="toCompany()">
               <label class="check"><input type="checkbox" name="checked" [ngModel]="checked()" (ngModelChange)="checked.set($event)" /><span>I have looked at the vehicle and this is its registration</span></label>
               @for (v of duplicates(); track v.id) {
                 <div class="note wait stack tight">
@@ -56,7 +51,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
               <fieldset><legend>Vehicle</legend><div class="tiles vehicles">
                 @for (v of vehicles; track v) {
                   <label><input type="radio" name="vehicle" [value]="v" [ngModel]="vehicle()" (ngModelChange)="setVehicle(v)" />
-                    <svg class="veh" viewBox="0 0 74 34" aria-hidden="true"><path [attr.d]="shapes[v]" />@for (w of wheels[v]; track w) { <circle [attr.cx]="w" cy="27" r="4.5" /> }</svg>{{ v | words }}</label>
+                    <app-lorry [type]="v" [company]="company()" />{{ v | words }}</label>
                 }
               </div></fieldset>
               @if (vehicle() === 'ARTIC') {
@@ -64,8 +59,14 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
               }
               <div class="actionbar row"><button class="btn primary lg">Next<app-icon name="arrow-right" /></button></div>
             </form>
+            </div>
           } @else {
             <form class="panel stack" (ngSubmit)="toDetails()">
+              @if (due().length && !last()) {
+                <fieldset><legend>Is it one of these? Due next on today's plan</legend><div class="chips">
+                  @for (l of due(); track l.id) { <button type="button" class="chip due" [class.on]="fromPlan() === l.reference" (click)="takeLoad(l)"><b>{{ l.collect || 'No time' }}</b> {{ l.haulier }}, {{ l.reference }}</button> }
+                </div></fieldset>
+              }
               <div class="field"><label for="company">Company</label>
                 <input id="company" name="company" list="companies" autocomplete="off" [ngModel]="company()" (ngModelChange)="company.set($event)" />
                 <datalist id="companies">@for (c of store.site.companies; track c.name) { <option [value]="c.name"></option> }</datalist>
@@ -144,8 +145,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
   styles: `
     .flat { border-radius: 0; }
     .vehicles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .veh path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
-    .veh circle { fill: var(--surface); stroke: currentColor; stroke-width: 2.4; }
+    .tiles app-lorry { width: 78px; } .due { padding: 7px 14px; font-size: 14px; }
     @media (max-width: 560px) { .vehicles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   `,
 })
@@ -154,8 +154,6 @@ export class BookIn {
   private readonly router = inject(Router);
   private readonly requestId = crypto.randomUUID();
   protected readonly vehicles: VehicleType[] = ['VAN', 'RIGID', 'ARTIC', 'OTHER'];
-  protected readonly shapes = SHAPES;
-  protected readonly wheels = WHEELS;
   protected readonly purposeChoices = [['DELIVERING', 'Delivering'], ['COLLECTING', 'Collecting'], ['BOTH', 'Both']] as const;
 
   protected readonly step = signal(1);
@@ -171,13 +169,55 @@ export class BookIn {
   protected readonly goods = signal<Record<Purpose, string>>({ COLLECTING: '', DELIVERING: '' });
   protected readonly drafts = signal<Draft[]>([]);
   private route = '';
-  /** Set when the officer came here from a load on the daily plan. */
-  protected readonly fromPlan = inject(ActivatedRoute).snapshot.queryParamMap.get('reference') ?? '';
+  /** The plan's reference, once a load on it has been picked. */
+  protected readonly fromPlan = signal('');
+  /** When the vehicle was last here, once it has been filled in from that visit. */
+  protected readonly last = signal('');
+  /** True once the plate is settled, which puts the suggestions away. */
+  protected readonly taken = signal(false);
+  protected readonly due = computed(() => this.store.records().arriving().due.slice(0, 4));
 
   constructor() {
-    this.registration.set(inject(ActivatedRoute).snapshot.queryParamMap.get('reg') ?? '');
-    const company = inject(ActivatedRoute).snapshot.queryParamMap.get('company');
-    if (!this.fromPlan || !company) return;
+    const query = inject(ActivatedRoute).snapshot.queryParamMap;
+    this.registration.set(query.get('reg') ?? '');
+    this.taken.set(query.has('reg') || query.has('reference'));
+    const [seen, reference, company] = [query.get('seen'), query.get('reference'), query.get('company')];
+    const visit = seen && this.store.core.visit(seen);
+    if (visit) this.takeVisit(visit);
+    if (reference && company) this.fill(reference, company);
+  }
+
+  protected typed(plate: string) {
+    this.registration.set(plate);
+    this.checked.set(false);
+    this.taken.set(false);
+  }
+  protected take(o: Offer) {
+    if (o.load) {
+      this.registration.set('');
+      this.takeLoad(o.load);
+    } else this.takeVisit(o.visit!);
+    this.taken.set(true);
+  }
+  /** Fills in what the vehicle did last time. The trailer is left out, because it changes. */
+  private takeVisit(v: VisitView) {
+    this.registration.set(v.registration);
+    this.setVehicle(v.vehicle);
+    this.company.set(v.company);
+    this.purpose.set(v.activities.length > 1 ? 'BOTH' : v.activities[0].purpose);
+    this.goods.set({ COLLECTING: '', DELIVERING: '' });
+    for (const a of v.activities) this.setGoods(a.purpose, a.goods);
+    this.last.set(v.arrivedAt);
+    this.fromPlan.set('');
+    this.checked.set(false);
+    this.taken.set(true);
+  }
+  protected takeLoad(l: PlanLoadView) {
+    this.fill(l.reference, l.haulier);
+  }
+  private fill(reference: string, company: string) {
+    this.fromPlan.set(reference);
+    this.last.set('');
     this.company.set(company);
     this.purpose.set('COLLECTING');
     this.goods.set({ COLLECTING: 'STANDARD', DELIVERING: '' });
@@ -225,10 +265,10 @@ export class BookIn {
     if (!this.company().trim()) return this.error.set('Enter the company.');
     if (!this.purpose()) return this.error.set('Choose collecting, delivering or both.');
     if (this.purposes().some((p) => !this.goods()[p])) return this.error.set('Choose the load. If you do not know it, choose "Not known yet".');
-    const route = JSON.stringify([this.company(), this.vehicle(), this.trailer(), this.purposes().map((p) => [p, this.goods()[p]])]);
+    const route = JSON.stringify([this.company(), this.vehicle(), this.trailer(), this.purposes().map((p) => [p, this.goods()[p]]), this.fromPlan()]);
     // Going back and changing nothing keeps what was typed. Changing the route starts the details again.
     if (route !== this.route) {
-      this.drafts.set(this.purposes().map((p) => ({ ...emptyDraft(p, this.goods()[p]), trailer: this.trailer(), reference: p === 'COLLECTING' && this.goods()[p] === 'STANDARD' ? this.fromPlan : '' })));
+      this.drafts.set(this.purposes().map((p) => ({ ...emptyDraft(p, this.goods()[p]), trailer: this.trailer(), reference: p === 'COLLECTING' && this.goods()[p] === 'STANDARD' ? this.fromPlan() : '' })));
     }
     this.route = route;
     this.go(3);

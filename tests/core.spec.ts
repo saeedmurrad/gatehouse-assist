@@ -8,6 +8,7 @@ import { driveTo, Pose, TURN } from '../src/core/drive';
 import { placeFor } from '../src/core/places';
 import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
 import { USUAL, workbook } from '../src/core/register';
+import { split } from '../src/core/suggest';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
 import { Draft, Place, PlanLoadDraft, Purpose, Role, State, VehicleType } from '../src/core/types';
 
@@ -601,5 +602,74 @@ describe('register for Excel and PDF', () => {
     expect(workbook(SAMPLE_SITE, app.traffic(), { columns: ['registration'], sheets: 'DAILY' }).map((t) => [t.name, t.rows])).toEqual([
       ['Here now', [['DEMO 1'], ['DEMO 2']]], ['28-12-2026', [['DEMO 2']]], ['27-12-2026', [['DEMO 1']]],
     ]);
+  });
+});
+
+describe('suggestions', () => {
+  const plates = (typed?: string) => app.leaving(typed).map((l) => l.visit.registration);
+  beforeEach(() => {
+    seed(SAMPLE_SITE, storage, new Date('2026-12-27T13:40:00Z'));
+    clock = '2026-12-27T13:40:00.000Z';
+    app = open();
+  });
+  it('offers every vehicle on site at sign out, the longest here first, and none still at the gate', () => {
+    expect(plates()[0]).toBe('QI72 GBR');
+    expect(plates()).toHaveLength(9);
+    expect(plates()).not.toContain('QI24 TDW');
+  });
+  it('finds one by plate, haulier, bay, trailer or reference', () => {
+    expect(plates('qi74')).toEqual(['QI74 HVP']);
+    expect(plates('klg')).toEqual(['QI21 KLG']);
+    expect(plates('north')).toEqual(['QI23 NWH']);
+    expect(plates('lane')).toEqual(['QI21 KLG']);
+    expect(plates('bay 42')).toEqual(['QI26 TWG']);
+    expect(plates('7')[0]).toBe('QI21 KLG');
+    expect(plates('parcel')).toEqual(['QI22 BRM']);
+    expect(plates('NW-2207')).toEqual(['QI23 NWH']);
+    expect(plates('zzz')).toEqual([]);
+  });
+  it('offers loads still to come, and vehicles seen before that are not here now', () => {
+    const { due, seen } = app.arriving();
+    expect(due.length).toBeGreaterThan(3);
+    expect(due.every((l) => l.progress === 'DUE')).toBe(true);
+    expect(seen).toEqual([]);
+    expect(app.arriving('4467').due.map((l) => l.reference)).toEqual(['4467']);
+    const [nwb] = app.arriving('nwb').seen;
+    expect(nwb).toMatchObject({ times: 4, visit: { registration: 'QI23 NWB', company: 'Northwell Haulage' } });
+    expect(app.arriving('qi21 klg').seen).toEqual([]);
+  });
+  it('picks out the letters that were typed, whatever the spacing', () => {
+    expect(split('QI23 NWH', '3n')).toEqual(['QI2', '3 N', 'WH']);
+    expect(split('QI23 NWH', 'x')).toEqual(['QI23 NWH', '', '']);
+  });
+});
+
+describe('editing', () => {
+  const artic = () => app.createVisit(van({ registration: 'demo 9', vehicle: 'ARTIC', company: 'Northwel', drafts: [{ ...emptyDraft('DELIVERING', 'BUCKETS'), trailer: 'T1', reference: 'T1', depot: 'YARD', reportingPoint: 'Bay 18' }] }));
+  it('corrects the vehicle while it is here, says what changed, and the reference follows the trailer', () => {
+    let v = artic();
+    const next = { registration: 'demo 8', company: 'Northwell Haulage', vehicle: 'ARTIC' as const, trailer: 'T2' };
+    expect(code(() => app.editVehicle(v.id, v.rowVersion, next, ' '))).toBe('INVALID');
+    v = app.editVehicle(v.id, v.rowVersion, next, 'Typed wrong');
+    expect(v).toMatchObject({ ...next, registration: 'DEMO 8', registrationKey: 'DEMO8' });
+    expect(v.activities[0]).toMatchObject({ trailer: 'T2', reference: 'T2', reportingPoint: 'Bay 18' });
+    expect(app.history(v.id)[0].summary).toBe('Registration changed from DEMO 9 to DEMO 8. Company changed from Northwel to Northwell Haulage. Trailer changed from T1 to T2: Typed wrong');
+    expect(code(() => app.editVehicle(v.id, v.rowVersion, { ...next, registration: 'DEMO 8' }, 'x'))).toBe('INVALID');
+    expect(code(() => app.editVehicle(v.id, v.rowVersion, { ...next, trailer: '' }, 'x'))).toBe('INVALID');
+  });
+  it('will not take the plate of another vehicle that is here', () => {
+    app.createVisit(van());
+    const v = artic();
+    expect(code(() => app.editVehicle(v.id, v.rowVersion, { registration: 'DEMO1', company: 'X', vehicle: 'ARTIC', trailer: 'T1' }, 'x'))).toBe('DUPLICATE_OPEN');
+  });
+  it('is locked once the vehicle has left', () => {
+    let v = app.createVisit(van());
+    v = app.confirmEntry(v.id, v.rowVersion);
+    v = app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    const before = structuredClone(saved);
+    expect(code(() => app.editVehicle(v.id, v.rowVersion, { registration: 'NEW 1', company: 'X', vehicle: 'VAN', trailer: 'VAN' }, 'x'))).toBe('INVALID');
+    expect(code(() => app.updateActivity(v.activities[0].id, v.rowVersion, parcels, 'x'))).toBe('INVALID');
+    expect(code(() => app.addActivity(v.id, v.rowVersion, parcels, 'r9'))).toBe('INVALID');
+    expect(saved).toEqual(before);
   });
 });

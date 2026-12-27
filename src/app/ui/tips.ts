@@ -39,7 +39,7 @@ const FOR_PAGE: [RegExp, TipPlace][] = [[/^\/book-in/, 'VEHICLE'], [/^\/book-out
   selector: 'app-tips-drawer',
   imports: [Icon],
   template: `
-    <button type="button" class="tool" (click)="open()"><app-icon name="lightbulb" />Quick tips</button>
+    <button type="button" class="tool" aria-label="Quick tips" (click)="open()"><app-icon name="lightbulb" /><span class="tips-word">Tips</span></button>
     <dialog #box aria-labelledby="tips-title" (click)="$event.target === box && box.close()">
       <div class="row between head"><h2 id="tips-title">Quick tips</h2><button type="button" class="btn sm" (click)="box.close()"><app-icon name="x" [size]="15" />Close</button></div>
       <div class="chips" role="group" aria-label="Topic">@for (t of topics; track t[0]) { <button type="button" class="chip" [class.on]="topic() === t[0]" [attr.aria-pressed]="topic() === t[0]" (click)="topic.set(t[0])">{{ t[1] }}</button> }</div>

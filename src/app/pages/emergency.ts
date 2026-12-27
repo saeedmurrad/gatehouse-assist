@@ -81,7 +81,7 @@ import { Tips } from '../ui/tips';
     </div>
   `,
   styles: `
-    .hero { display: flex; flex-wrap: wrap; gap: 22px 40px; align-items: center; justify-content: space-between; background: #101418; color: #b9c1cc; border-radius: 16px; padding: 30px 32px; box-shadow: inset 0 0 0 1px #ffffff14; }
+    .hero { display: flex; flex-wrap: wrap; gap: 22px 40px; align-items: center; justify-content: space-between; background: var(--hero); color: var(--hero-text); border-radius: 22px; padding: 30px 32px;  }
     .hero h1 { color: #fff; font-size: 34px; } .lead-in { flex: 1 1 340px; max-width: 54ch; display: grid; gap: 8px; }
     .ready { display: flex; align-items: center; gap: 8px; color: #7ee0a4; font-weight: 600; margin-top: 6px; }
     .bigred { display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 0 34px; border: 0; border-radius: 16px; font: inherit; font-size: 21px; font-weight: 700; color: #fff; cursor: pointer; background: linear-gradient(160deg, #f0463a, #b81c12); box-shadow: 0 0 0 6px #d92b2033, 0 14px 34px -12px #d92b20; }

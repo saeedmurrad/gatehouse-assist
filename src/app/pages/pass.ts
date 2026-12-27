@@ -45,7 +45,7 @@ import { YardMap } from '../ui/yard-map';
           </div>
         }
       </div>
-    } @else { <p>That entry no longer exists. <a routerLink="/">Go to the dashboard</a>.</p> }
+    } @else { <p>That entry no longer exists. <a routerLink="/">Go to Home</a>.</p> }
   `,
   styles: `
     .pass { background: #fff; color: #111; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px #0002, 0 12px 40px #0002; display: grid; }

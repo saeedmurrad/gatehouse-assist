@@ -3,6 +3,7 @@ import { Drive, driveTo, Pose, STEP, TURN } from '../../core/drive';
 import { placeFor, usesOf, whereIs } from '../../core/places';
 import { Place, VehicleType, VisitView } from '../../core/types';
 import { Store } from '../store';
+import { livery } from './vehicle';
 
 const LENGTH: Record<VehicleType, number> = { ARTIC: 60, RIGID: 44, VAN: 26, OTHER: 26 };
 const SAY = { FREE: 'free', ALLOCATED: 'allocated to', IN_USE: 'in use by', CLASH: 'given to more than one vehicle:' };
@@ -65,7 +66,7 @@ interface Pad {
           }
         }
         @for (s of drawn(); track s.visit.id) {
-          <g class="vehicle" [attr.data-visit]="s.visit.id" [class.waiting]="s.waiting" [class.on]="active() === s.visit.id" [class.dim]="!!focus() && focus() !== s.visit.id"
+          <g class="vehicle" [style.--paint]="paper() ? null : paint(s.visit.company)" [attr.data-visit]="s.visit.id" [class.waiting]="s.waiting" [class.on]="active() === s.visit.id" [class.dim]="!!focus() && focus() !== s.visit.id"
             [attr.tabindex]="still() ? null : 0" [attr.role]="still() ? null : 'link'" [attr.aria-label]="still() ? null : s.visit.registration + ', ' + s.visit.company + ', ' + s.where"
             (pointerenter)="hover.set(s.visit.id)" (pointerleave)="hover.set('')" (focus)="hover.set(s.visit.id)" (blur)="hover.set('')" (click)="pick.emit(s.visit.id)" (keydown.enter)="pick.emit(s.visit.id)">
             <g class="body-of" [attr.transform]="'translate(' + s.x + ' ' + s.y + ') rotate(' + s.turn + ')'">
@@ -93,49 +94,51 @@ interface Pad {
   `,
   styles: `
     :host { display: block; }
-    .frame { position: relative; --t: #1d2229; --v: #14181d; --rd: #232931; --roof: #343d4b; --shade: #0d1014; --mark: #ffffff3d; --text: #aab4c2; --cab: #5b82ff; }
+    .frame { position: relative; --t: #e9ebe4; --v: #bcd8a4; --rd: #d3d8d0; --roof: #fffdf6; --shade: #5d6f5e; --mark: #7f8d8259; --text: #55665b; --cab: #2f7d5b; --free: #2f9b5b; --given: #2b62b8; --used: #3a4a41; --wall: #d3d8c8; --baytext: #23352b; --edge: #1b2a2266; --way: #d3437a; }
+    :host-context([data-theme='dark']) .frame:not(.paper) { --t: #1f2925; --v: #17251c; --rd: #26312c; --roof: #37463f; --shade: #0a100d; --mark: #ffffff3d; --text: #aebcb3; --cab: #6fcf97; --free: #3ddc84; --given: #94bcff; --used: #dfe8e2; --wall: #ffffff1f; --baytext: #eaf2ec; --edge: #0000; --way: #ffd12e; }
     svg { display: block; width: 100%; height: auto; border-radius: inherit; }
     .verge { fill: var(--v); } .tarmac { fill: var(--t); } .road { fill: var(--rd); }
-    .fence { fill: none; stroke: #ffffff26; stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
-    .kerb { fill: none; stroke: #ffffff24; stroke-width: 1.5; }
+    .grass { fill: var(--v); } .tree { fill: #7fae6d; stroke: #6a9a5a; } :host-context([data-theme='dark']) .tree { fill: #2b4a35; stroke: #365c42; }
+    .fence { fill: none; stroke: var(--mark); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+    .kerb { fill: none; stroke: var(--mark); stroke-width: 1.5; }
     .lane { fill: none; stroke: var(--mark); stroke-width: 1.5; stroke-dasharray: 10 12; }
     .marking { fill: none; stroke: var(--mark); stroke-width: 1.5; }
     .pad { outline: none; }
-    .pad rect { fill: #3ddc8412; stroke: #3ddc8480; stroke-width: 1.5; transition: fill 0.4s, stroke 0.4s; }
-    .pad[data-status='ALLOCATED'] rect { fill: #a78bfa26; stroke: #b9a3ff; stroke-dasharray: 5 4; }
-    .pad[data-status='IN_USE'] rect { fill: #ffffff1a; stroke: #ffffff8c; }
-    .pad[data-status='CLASH'] rect { fill: #ff5d5240; stroke: #ff7a70; stroke-width: 2.5; }
+    .pad rect { fill: var(--free); fill-opacity: 0.16; stroke: var(--free); stroke-opacity: 0.6; stroke-width: 1.5; transition: fill 0.4s, stroke 0.4s; }
+    .pad[data-status='ALLOCATED'] rect { fill: var(--given); stroke: var(--given); stroke-opacity: 1; stroke-dasharray: 5 4; }
+    .pad[data-status='IN_USE'] rect { fill: var(--used); fill-opacity: 0.1; stroke: var(--used); }
+    .pad[data-status='CLASH'] rect { fill: #e5483a; fill-opacity: 0.25; stroke: #e5483a; stroke-opacity: 1; stroke-width: 2.5; }
     .pad.area[data-status='FREE'] rect { fill: none; stroke: var(--mark); }
-    .pad.selectable { cursor: pointer; } .pad.selectable:hover rect { fill-opacity: 2; stroke: #fff; }
-    .pad.selectable:focus-visible rect { stroke: #fff; stroke-width: 3; }
-    .pad.chosen rect { stroke: #ffd400; stroke-width: 3; stroke-dasharray: none; fill: #ffd40026; }
+    .pad.selectable { cursor: pointer; } .pad.selectable:hover rect { fill-opacity: 0.35; stroke-opacity: 1; }
+    .pad.selectable:focus-visible rect { stroke: var(--baytext); stroke-opacity: 1; stroke-width: 3; }
+    .pad.chosen rect { stroke: var(--way); stroke-opacity: 1; stroke-width: 3.5; stroke-dasharray: none; fill: var(--way); fill-opacity: 0.18; }
     .ghost { pointer-events: none; }
-    .ghost rect { fill: #b9a3ff1f; stroke: #c9b8ff; stroke-width: 1.5; stroke-dasharray: 4 3; }
-    .ghost .gtag { fill: var(--t); stroke-dasharray: none; stroke: #b9a3ff; } .ghost text { fill: #e4dcff; font: 700 12px 'Barlow Semi Condensed', sans-serif; }
+    .ghost rect { fill: var(--given); fill-opacity: 0.12; stroke: var(--given); stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .ghost .gtag { fill: var(--roof); fill-opacity: 1; stroke-dasharray: none; } .ghost text { fill: var(--given); font: 700 12px 'Barlow Semi Condensed', sans-serif; }
     .ghost + .ghost { opacity: 1; }
-    .shadow { fill: var(--shade); opacity: 0.55; } .roof { fill: var(--roof); }
-    .ridge { fill: none; stroke: #ffffff1f; stroke-width: 1; }
-    .shutter { fill: #8a97a8; }
+    .shadow { fill: var(--shade); opacity: 0.22; } .roof { fill: var(--roof); stroke: var(--wall); }
+    .ridge { fill: none; stroke: var(--wall); stroke-width: 1; }
+    .shutter { fill: #8fa396; }
     text { font-family: inherit; text-anchor: middle; }
-    .baytext { fill: #e6ebf2; font-size: 12.5px; font-weight: 700; }
+    .baytext { fill: var(--baytext); font-size: 12.5px; font-weight: 700; }
     .zonetext { fill: var(--text); font-size: 13px; font-weight: 600; }
     .groundtext { fill: var(--text); font-size: 11.5px; opacity: 0.85; }
-    .barrier { stroke: #7ee0a4; stroke-width: 5; stroke-linecap: round; }
-    .barrier.shut { stroke: #ff5d52; }
-    .route { fill: none; stroke: #ffd400; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 9; }
-    .pin { fill: #ffd400; stroke: var(--t); stroke-width: 3; }
+    .barrier { stroke: #2f9b5b; stroke-width: 5; stroke-linecap: round; }
+    .barrier.shut { stroke: #e5483a; }
+    .route { fill: none; stroke: var(--way); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 9; }
+    .pin { fill: var(--way); stroke: var(--t); stroke-width: 3; }
     .vehicle { cursor: pointer; outline: none; transition: opacity 0.15s; }
     .vehicle:not([tabindex]) { cursor: default; }
     .vehicle.dim { opacity: 0.35; }
-    .cast { fill: #000; opacity: 0.35; } .body { fill: #eef1f5; } .cab { fill: var(--cab); } .glass { fill: #0d1014; opacity: 0.55; }
+    .cast { fill: #000; opacity: 0.18; } .body { fill: #fff; stroke: var(--edge); } .cab { fill: var(--paint, var(--cab)); } .glass { fill: #0d1014; opacity: 0.55; }
     .waiting .cab { fill: #ffab1a; }
-    .tag { fill: #ffd400; } .regtext { fill: #111; font: 700 12px 'Barlow Semi Condensed', sans-serif; letter-spacing: 0.02em; }
+    .tag { fill: #ffd12e; stroke: #0003; } .regtext { fill: #111; font: 700 12px 'Barlow Semi Condensed', sans-serif; letter-spacing: 0.02em; }
     .plain .route { stroke-width: 6; stroke-dasharray: 1 13; } .plain .zonetext, .plain .groundtext { display: none; } .plain .baytext { font-size: 17px; }
-    .vehicle.on .tag, .vehicle:focus-visible .tag { stroke: #fff; stroke-width: 2.5; }
+    .vehicle.on .tag, .vehicle:focus-visible .tag { stroke: var(--baytext); stroke-width: 2.5; }
     .tip { --across: -50%; position: absolute; width: max-content; transform: translate(var(--across), calc(-100% - 22px)); background: #fff; color: #101418; border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.4; display: grid; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0006; z-index: 2; }
     .tip.low { transform: translate(var(--across), 34px); } .tip.edge { --across: -85%; }
     .tip span { color: #4d5562; }
-    .paper { --t: #fff; --v: #fff; --rd: #f1f2f4; --roof: #e3e6ea; --shade: #fff; --mark: #0003; --text: #333; --cab: #111; }
+    .paper { --t: #fff; --v: #fff; --rd: #f1f2f4; --roof: #e3e6ea; --shade: #fff; --mark: #0003; --text: #333; --cab: #111; --wall: #0002; --baytext: #111; --way: #111; } .paper .grass, .paper .tree { display: none; }
     .paper .fence { stroke: #0005; } .paper .baytext { fill: #111; } .paper .shutter { fill: #555; } .paper .ridge { stroke: #0002; }
     .paper .route { stroke: #111; } .paper .pin { fill: #111; stroke: #fff; } .paper .barrier { stroke: #111; } .paper .kerb { stroke: #0003; }
     @media (prefers-reduced-motion: no-preference) {
@@ -162,6 +165,7 @@ export class YardMap {
   readonly pick = output<string>();
   readonly pickPlace = output<string>();
 
+  protected readonly paint = livery;
   protected readonly store = inject(Store);
   protected readonly yard = this.store.site.yard;
   protected readonly top = this.yard.top ?? 0;

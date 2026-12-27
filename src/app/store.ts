@@ -32,6 +32,8 @@ export class Store {
   readonly role = signal<Role>(this.session() === 'OFFICER' ? 'OFFICER' : 'SUPERVISOR');
   readonly name = DEMO_USER.name;
   readonly toast = signal('');
+  /** Night view. */
+  readonly dark = signal(false);
   readonly clock = signal(new Date().toISOString());
   readonly storageWorks = signal(true);
   /** True once this login has been shown the notices. A new login is a new shift, so it starts false again. */
@@ -76,9 +78,6 @@ export class Store {
       sessionStorage.removeItem(SESSION);
       sessionStorage.removeItem(NOTICES);
     } catch {}
-  }
-  reopenNotices() {
-    this.noticesShown.set(false);
   }
   /** The officer has closed the start-of-shift notices. */
   closeNotices() {
