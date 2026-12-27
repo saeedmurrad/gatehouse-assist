@@ -19,7 +19,7 @@ const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
   imports: [FormsModule, RouterLink, Icon, YardMap, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Bay guide</h1><p>Where each kind of load reports. It is made from the same rules Book in uses, so the sign and the booking always agree.</p></div></header>
+      <header class="pagehead"><div><h1>Bay guide</h1><p>Where each kind of load reports. It is made from the same rules Sign in uses, so the sign and the booking always agree.</p></div></header>
       <div class="row">
         <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="What is on the lorry?" placeholder="What is on the lorry?" autocomplete="off" [ngModel]="query()" (ngModelChange)="query.set($event)" /></div>
         <div class="seg" role="group" aria-label="Collecting or delivering">

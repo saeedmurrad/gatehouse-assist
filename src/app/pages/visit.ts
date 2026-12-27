@@ -8,11 +8,12 @@ import { EntryEditor } from '../ui/entry-editor';
 import { CallTracker } from '../ui/call-tracker';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { Instructions } from '../ui/instructions';
 import { PlanCheck } from '../ui/plan-check';
 import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, PlanCheck, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, Instructions, PlanCheck, YardMap, FORMAT],
   template: `
     @if (visit(); as v) {
       <div class="stack">
@@ -23,7 +24,7 @@ import { YardMap } from '../ui/yard-map';
               <button type="button" class="btn primary lg" [disabled]="!canEnter() || blocked() || needsAuthority()" (click)="act(enter, 'Entry confirmed')"><app-icon name="check" />Confirm vehicle entered</button>
               <button type="button" class="btn danger lg" (click)="panel.set('cancel')">Cancel visit</button>
             }
-            @if (v.status === 'ON_SITE') { <a class="btn primary lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Book out</a> }
+            @if (v.status === 'ON_SITE') { <a class="btn primary lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Sign out</a> }
           </div>
         </header>
         @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
@@ -40,6 +41,7 @@ import { YardMap } from '../ui/yard-map';
         @if (v.status === 'AT_GATE' && blocked()) { <p class="note stop"><b>Entry is stopped.</b> An emergency is open, so no vehicle may go in.</p> }
         @else if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first entry still needs confirming.</p> }
 
+        @if (about().length) { <section class="panel"><div class="phead"><h2>Instructions about this vehicle</h2></div><app-instructions [items]="about()" /></section> }
         <div class="split even">
           <div class="panel stack">
             <ol class="journey">
@@ -50,7 +52,7 @@ import { YardMap } from '../ui/yard-map';
             <dl class="facts">
               <div><dt>Status</dt><dd><span [class]="v.status | tone">{{ v.status | words }}</span></dd></div>
               <div><dt>Time here</dt><dd>{{ store.records().elapsed(v) || 'None' }}</dd></div>
-              <div><dt>Booked in by</dt><dd>{{ v.createdBy }}</dd></div>
+              <div><dt>Signed in by</dt><dd>{{ v.createdBy }}</dd></div>
               @if (v.authorisedBy) { <div><dt>Entry authorised by</dt><dd>{{ v.authorisedBy }}</dd></div> }
             </dl>
           </div>
@@ -82,6 +84,7 @@ import { YardMap } from '../ui/yard-map';
                   <a class="btn" [routerLink]="['/pass', a.id]"><app-icon name="printer" [size]="16" />Gate pass</a>
                   <button type="button" class="btn" (click)="edit(a)">Correct details</button>
                 }
+                @if (isOpen() && (a.status === 'AWAITING' || a.status === 'BOOKED') && !needsCall(a)) { <a class="btn" routerLink="/yard" [queryParams]="{ visit: v.id }"><app-icon name="warehouse" [size]="16" />{{ a.reportingPoint ? 'Move bay' : 'Give a bay' }}</a> }
                 @for (p of store.records().passes(a.id); track p.id) { <span class="muted small">{{ p.result === 'PRINTED' ? 'Pass printed' : 'Manual form used' }} at {{ p.at | ukTime }}</span> }
               </div>
             } @else {
@@ -130,6 +133,7 @@ export class VisitPage {
   readonly id = input.required<string>();
   protected readonly store = inject(Store);
   protected readonly visit = computed(() => this.store.records().visit(this.id()));
+  protected readonly about = computed(() => this.store.records().openInstructions().filter((i) => i.visitId === this.id()));
   protected readonly history = computed(() => this.store.records().history(this.id()));
   protected readonly isOpen = computed(() => ['AT_GATE', 'ON_SITE'].includes(this.visit()?.status ?? ''));
   protected readonly canEnter = computed(() => this.visit()?.activities[0]?.status === 'BOOKED');

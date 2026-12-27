@@ -14,7 +14,7 @@ const browserStorage: Storage = {
     try {
       const raw = localStorage.getItem(RECORDS);
       const state = raw ? (JSON.parse(raw) as State) : null;
-      return state?.schema === 5 ? state : null;
+      return state?.schema === 6 ? state : null;
     } catch {
       return null;
     }
@@ -38,6 +38,9 @@ export class Store {
   readonly noticesShown = signal(this.flag(NOTICES));
   readonly core = new Gatehouse(SAMPLE_SITE, browserStorage, () => ({ id: DEMO_USER.username, name: this.name, role: this.role() }));
 
+  /** Set when the browser offers to install the app. */
+  readonly installer = signal<(Event & { prompt(): Promise<unknown> }) | undefined>(undefined);
+
   private readonly version = signal(0);
   /** Read inside computed() so the value refreshes whenever records change. */
   readonly records = computed(() => (this.version(), this.core), { equal: () => false });
@@ -48,6 +51,11 @@ export class Store {
     addEventListener('storage', (e) => {
       if (e.key === RECORDS) this.reload();
     });
+    addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.installer.set(e as Event & { prompt(): Promise<unknown> });
+    });
+    addEventListener('appinstalled', () => this.installer.set(undefined));
     // Keeps "time on site" current.
     setInterval(() => {
       this.clock.set(new Date().toISOString());

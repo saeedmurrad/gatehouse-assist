@@ -14,6 +14,16 @@ export function seed(content: SiteContent, storage: Storage, at: Date): void {
   const app = new Gatehouse(content, scratch, () => actor, () => new Date(clock).toISOString());
   const setClock = (minutesAgo: number) => (clock = at.getTime() - minutesAgo * 60000);
 
+  // The night shift handed over this morning, with one job still to do about a vehicle that is here now.
+  const { demoHandover: h } = content;
+  actor = { ...officer, name: h.from };
+  setClock(h.minutesAgo);
+  const given = h.instructions.map((i) => app.addInstruction({ text: i.text, important: i.important }));
+  app.handOver(h.to, h.notes, content.handoverChecks.filter((c) => !h.undone.includes(c)));
+  actor = officer;
+  setClock(h.minutesAgo - 50);
+  h.instructions.forEach((i, n) => i.done && app.completeInstruction(given[n].id));
+
   [...content.demo].sort((a, b) => b.minutesAgo - a.minutesAgo).forEach((d, i) => {
     setClock(d.minutesAgo);
     const trailer = d.activities[0].trailer ?? '';

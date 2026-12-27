@@ -3,10 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { Store } from '../store';
 
 const PROMPTS = [
-  ['arrival', 'Book in: are the questions in the order you would ask them?'],
+  ['arrival', 'Sign in: are the questions in the order you would ask them?'],
   ['words', 'Are any words on screen different from the ones your team uses?'],
   ['slow', 'What would slow you down at a busy gate?'],
-  ['leaving', 'Book out: is anything missing when a vehicle leaves?'],
+  ['leaving', 'Sign out: is anything missing when a vehicle leaves?'],
   ['pass', 'Gate pass: what must be on it?'],
   ['other', 'Anything else?'],
 ];
@@ -25,7 +25,7 @@ const PROMPTS = [
       </div>
       <section class="stack tight">
         <h2>Start again</h2>
-        <p>Restoring the dummy data removes everything you have booked in or out, and your feedback.</p>
+        <p>Restoring the dummy data removes everything you have signed in or out, and your feedback.</p>
         <div><button type="button" class="btn danger" (click)="reset()">Restore dummy data</button></div>
       </section>
     </div>

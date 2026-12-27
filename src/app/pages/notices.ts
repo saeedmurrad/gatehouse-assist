@@ -8,7 +8,7 @@ import { Icon } from '../ui/icon';
   imports: [FormsModule, Icon, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Notices</h1><p>Quick reminders for whoever is on duty. Each one is shown at the start of a shift, stays on the dashboard, and comes up again in Book in where it applies.</p></div>
+      <header class="pagehead"><div><h1>Notices</h1><p>Quick reminders for whoever is on duty. Each one is shown at the start of a shift, stays on the dashboard, and comes up again in Sign in where it applies.</p></div>
         <div class="row no-print"><button type="button" class="btn" (click)="store.reopenNotices()"><app-icon name="bell" />Show the start-of-shift notices</button></div></header>
 
       <div class="split">
@@ -20,7 +20,7 @@ import { Icon } from '../ui/icon';
                 <h2>{{ n.title }}</h2>
                 <p>{{ n.text }}@if (n.registration) { &ngsp;Only {{ n.authorisers }} can authorise it. }</p>
                 <div class="row tags">
-                  @if (n.registration) { <span class="plate">{{ n.registration }}</span><span class="badge stop">Stopped at Book in until someone authorises it</span> }
+                  @if (n.registration) { <span class="plate">{{ n.registration }}</span><span class="badge stop">Stopped at Sign in until someone authorises it</span> }
                   @if (n.collections) { <span class="badge wait">Repeated beside every collection</span> }
                   @if (!n.registration && !n.collections) { <span class="badge">Start of shift and dashboard</span> }
                 </div>
@@ -36,7 +36,7 @@ import { Icon } from '../ui/icon';
             <h2>Post a notice</h2>
             <label class="field"><span>Heading</span><input name="title" autocomplete="off" maxlength="60" [ngModel]="title()" (ngModelChange)="title.set($event)" /><small>A few words, like the top line of a sign.</small></label>
             <label class="field"><span>What to do</span><textarea name="text" rows="3" maxlength="240" [ngModel]="text()" (ngModelChange)="text.set($event)"></textarea></label>
-            <label class="check"><input type="checkbox" name="collections" [ngModel]="collections()" (ngModelChange)="collections.set($event)" /><span>Repeat it beside every collection in Book in</span></label>
+            <label class="check"><input type="checkbox" name="collections" [ngModel]="collections()" (ngModelChange)="collections.set($event)" /><span>Repeat it beside every collection in Sign in</span></label>
             <label class="check"><input type="checkbox" name="vehicle" [ngModel]="vehicle()" (ngModelChange)="vehicle.set($event)" /><span>It is about one vehicle that must not enter without authorisation</span></label>
             @if (vehicle()) {
               <div class="fields">

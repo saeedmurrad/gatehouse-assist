@@ -7,7 +7,7 @@ const titled = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => 
 
 /**
  * The bay guide, as it would be pinned up in a gatehouse: one line per kind of load, saying where it reports.
- * It is made from the same rules Book in uses, so the two cannot disagree.
+ * It is made from the same rules Sign in uses, so the two cannot disagree.
  */
 export function bayGuide(content: SiteContent): BayGuideRow[] {
   return content.rules.map((rule) => row(content, rule));

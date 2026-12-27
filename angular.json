@@ -28,6 +28,12 @@
               "node_modules/@fontsource-variable/hanken-grotesk/wght.css",
               "node_modules/@fontsource/barlow-semi-condensed/latin-700.css",
               "src/styles.css"
+            ],
+            "allowedCommonJsDependencies": [
+              "html2canvas",
+              "core-js",
+              "raf",
+              "rgbcolor"
             ]
           },
           "configurations": {

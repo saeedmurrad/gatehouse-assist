@@ -5,15 +5,21 @@ import { Store } from './store';
 import { FORMAT } from './ui/format';
 import { Icon } from './ui/icon';
 import { ShiftNotices } from './ui/notices';
+import { TipsDrawer } from './ui/tips';
+import { Workbook } from './workbook';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, Icon, ShiftNotices, FORMAT],
+  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, Icon, ShiftNotices, TipsDrawer, FORMAT],
   template: `
     <div class="app" [class.out]="!store.signedIn()">
       @if (store.signedIn()) {
         <aside class="side no-print" [class.open]="menu()">
-          <a class="brand" routerLink="/"><span class="mark"><app-icon name="truck" [size]="18" style="color: #111" /></span>Gatehouse Assist</a>
+          <a class="brand" routerLink="/"><span class="mark"><app-icon name="truck" [size]="18" style="color: #111" /></span><span class="name">Gatehouse Assist</span></a>
+          <div class="quick" role="group" aria-label="Vehicles">
+            <a class="in" routerLink="/book-in" routerLinkActive="on"><app-icon name="log-in" [size]="20" /><span>Sign in<small>Vehicle arriving</small></span></a>
+            <a class="out" routerLink="/book-out" routerLinkActive="on"><app-icon name="log-out" [size]="20" /><span>Sign out<small>Vehicle leaving</small></span></a>
+          </div>
           <button type="button" class="menu-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">Menu</button>
           <nav aria-label="Main">
             @for (l of links(); track l.path) {
@@ -24,8 +30,11 @@ import { ShiftNotices } from './ui/notices';
             }
           </nav>
           <div class="foot">
+            @if (book.linked()) { <a class="tool sheet" routerLink="/records" [class.bad]="book.problem()"><app-icon name="file-spreadsheet" /><span>{{ book.problem() ? 'Excel file needs you' : 'Excel saved ' + (book.savedAt() | ukTime) }}</span></a> }
+            <app-tips-drawer />
             <a class="tool alarm" routerLink="/emergency"><app-icon name="siren" />Emergency</a>
             <button type="button" class="tool" (click)="dark.set(!dark())"><app-icon [name]="dark() ? 'sun' : 'moon'" />{{ dark() ? 'Day view' : 'Night view' }}</button>
+            @if (store.installer(); as i) { <button type="button" class="tool" (click)="i.prompt()"><app-icon name="download" />Install app</button> }
             <button type="button" class="tool" (click)="logout()"><app-icon name="log-out" />Log out</button>
             <div class="who"><span class="avatar">{{ store.name[0] }}</span>
               <span><b>{{ store.name }}</b>
@@ -34,7 +43,6 @@ import { ShiftNotices } from './ui/notices';
         </aside>
       }
       <div class="main">
-        <p class="demo-strip"><b>This demo is only for Yusuf.</b> Every company, vehicle and rule in it is invented. Not for live use.</p>
         @if (store.signedIn() && incident(); as i) {
           <a class="alarm-bar no-print" routerLink="/emergency"><app-icon name="siren" />Emergency open since {{ i.startedAt | ukTime }}. No vehicles may enter. Vehicles may leave. <u>Open the emergency log</u></a>
         }
@@ -44,6 +52,7 @@ import { ShiftNotices } from './ui/notices';
           }
           <router-outlet />
         </main>
+        <footer class="demo-note no-print">Demo product. No data in it is real, and it is not for live use.</footer>
       </div>
     </div>
     @if (store.signedIn() && !store.noticesShown() && hasNotices()) { <app-shift-notices /> }
@@ -53,21 +62,22 @@ import { ShiftNotices } from './ui/notices';
 export class App {
   protected readonly store = inject(Store);
   private readonly router = inject(Router);
+  protected readonly book = inject(Workbook);
   protected readonly dark = signal(false);
   protected readonly menu = signal(false);
   protected readonly incident = computed(() => this.store.records().activeIncident());
   protected readonly waiting = computed(() => this.store.records().summary().awaiting);
-  protected readonly hasNotices = computed(() => this.store.records().notices().length > 0);
+  protected readonly hasNotices = computed(() => this.store.records().notices().length + this.store.records().openInstructions().length > 0);
   protected readonly links = computed(() => [
     { path: '/', icon: 'map', label: 'Dashboard' },
-    { path: '/book-in', icon: 'log-in', label: 'Book in' },
-    { path: '/book-out', icon: 'log-out', label: 'Book out' },
+    { path: '/yard', icon: 'warehouse', label: 'Live bays' },
     { path: '/plan', icon: 'clipboard-list', label: 'Daily plan' },
     { path: '/bays', icon: 'signpost', label: 'Bay guide' },
     { path: '/traffic', icon: 'table-2', label: 'Traffic' },
     { path: '/rulebook', icon: 'book-open', label: 'Rulebook' },
     { path: '/notices', icon: 'bell', label: 'Notices' },
-    { path: '/shift', icon: 'clipboard-check', label: 'Shift' },
+    { path: '/shift', icon: 'clipboard-check', label: 'Handover' },
+    { path: '/records', icon: 'file-spreadsheet', label: 'Excel and PDF' },
     ...(this.store.role() === 'SUPERVISOR' ? [{ path: '/audit', icon: 'history', label: 'Audit' }] : []),
     { path: '/feedback', icon: 'message-square', label: 'Feedback' },
   ]);

@@ -5,6 +5,7 @@ import { FIELD_NAMES, Rule } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { TIP_TOPICS } from '../ui/tips';
 
 const FROM_DRIVER: Record<string, string> = {
   JOB_NUMBER: 'Job number from the driver',
@@ -23,6 +24,11 @@ const FROM_DRIVER: Record<string, string> = {
         <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="Search" placeholder="Search the rulebook" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /></div>
         <div class="chips">@for (t of tries; track t) { <button type="button" class="chip" [class.on]="query() === t" (click)="query.set(query() === t ? '' : t)">{{ t }}</button> }</div>
       </div>
+      @if (tips().length) {
+        <section class="panel" aria-labelledby="tips"><div class="phead"><h2 id="tips">Quick tips</h2><span class="muted small">{{ tips().length }}</span></div>
+          @if (!query().trim()) { <div class="chips" role="group" aria-label="Tip topic">@for (t of topics; track t[0]) { <button type="button" class="chip" [class.on]="topic() === t[0]" [attr.aria-pressed]="topic() === t[0]" (click)="topic.set(t[0])">{{ t[1] }}</button> }</div> }
+          <ul class="tipgrid">@for (t of tips(); track t.id) { <li><span class="ico"><app-icon [name]="t.icon" /></span><span><b>{{ t.title }}</b><br /><span class="muted">{{ t.text }}</span></span></li> }</ul></section>
+      }
       <div class="split">
         <section class="panel"><div class="phead"><h2>Routes</h2><span class="muted small">{{ rules().length }}</span></div>
           <div>@for (r of rules(); track r.rule.id) {
@@ -46,6 +52,11 @@ const FROM_DRIVER: Record<string, string> = {
       </div>
     </div>
   `,
+  styles: `
+    .tipgrid { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .tipgrid li { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; line-height: 1.45; }
+    .ico { flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+  `,
 })
 export class Rulebook {
   protected readonly store = inject(Store);
@@ -56,6 +67,9 @@ export class Rulebook {
 
   protected readonly rules = computed(() => this.all.filter((r) => this.hit(r.text)));
   protected readonly guide = computed(() => this.store.site.guide.filter((g) => this.hit([g.title, ...g.lines].join(' '))));
+  protected readonly topics = TIP_TOPICS;
+  protected readonly topic = signal(TIP_TOPICS[0][0]);
+  protected readonly tips = computed(() => this.store.site.tips.filter((t) => (this.query().trim() ? this.hit(`${t.title} ${t.text}`) : t.at.includes(this.topic()))));
   protected say = (text: string) => text.replace('{company}', '[company]').replace('{reference}', '[job number]');
 
   private hit(text: string) {

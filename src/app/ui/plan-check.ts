@@ -26,7 +26,7 @@ import { Icon } from './icon';
           @if (offer(); as d) { <p><button type="button" class="use" (click)="fill.emit(d)">Use {{ d }} as the depot</button></p> }
           @if (c.early) { <p><b>Early.</b> The plan says {{ c.load!.collect }}, which is {{ wait() }} away. Do not send the lorry away. Call Dispatch first.</p> }
           @if (c.otherHaulier) { <p><b>Different haulier.</b> The plan gives this reference to {{ c.load!.haulier }}. Check it with the driver.</p> }
-          @if (c.usedBy; as v) { <p><b>Already used.</b>&ngsp;<a [routerLink]="['/visit', v.id]">{{ v.registration }}</a> was booked in with this reference at {{ v.arrivedAt | ukTime }}.</p> }
+          @if (c.usedBy; as v) { <p><b>Already used.</b>&ngsp;<a [routerLink]="['/visit', v.id]">{{ v.registration }}</a> was signed in with this reference at {{ v.arrivedAt | ukTime }}.</p> }
         </div>
       </div>
     }

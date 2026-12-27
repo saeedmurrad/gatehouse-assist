@@ -6,6 +6,7 @@ import { Activity, VisitView } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { Tips } from '../ui/tips';
 
 interface Choice {
   selected: boolean;
@@ -18,10 +19,10 @@ interface Choice {
 const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reason: '', by: '', said: '' };
 
 @Component({
-  imports: [FormsModule, RouterLink, Icon, FORMAT],
+  imports: [FormsModule, RouterLink, Icon, Tips, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Book out</h1><p>{{ chosen() ? 'Deal with each entry, then confirm the vehicle has left.' : 'Choose the vehicle that is leaving.' }}</p></div></header>
+      <header class="pagehead"><div><h1>Sign out a vehicle</h1><p>{{ chosen() ? 'Deal with each entry, then confirm the vehicle has left.' : 'Choose the vehicle that is leaving.' }}</p></div></header>
       @if (emergency()) { <p class="note stop"><b>An emergency is open.</b> {{ store.site.notices.emergencyExit }} <a routerLink="/emergency">Let vehicles out from the emergency page</a>.</p> }
       @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
       @if (chosen(); as v) {
@@ -86,6 +87,7 @@ const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reas
           }
         </div>
         @if (!results().length) { <p class="panel empty">No open visit matches. Check the spelling, or look in <a routerLink="/traffic">Traffic</a> in case it has already left.</p> }
+        <app-tips at="SIGN_OUT" />
       }
     </div>
   `,
@@ -98,6 +100,8 @@ const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reas
 export class BookOut {
   /** From the address, when opened from a visit. */
   readonly visit = input<string>();
+  /** Text to search for, when typed on the dashboard. */
+  readonly find = input<string>();
   protected readonly store = inject(Store);
   private readonly router = inject(Router);
   protected readonly query = signal('');
@@ -124,8 +128,11 @@ export class BookOut {
 
   constructor() {
     effect(() => {
-      const id = this.visit();
-      if (id) untracked(() => this.pick(id));
+      const [id, find] = [this.visit(), this.find()];
+      untracked(() => {
+        if (id) this.pick(id);
+        if (find) this.query.set(find);
+      });
     });
   }
   protected choice = (id: string): Choice => this.choices()[id] ?? blank;
@@ -153,7 +160,7 @@ export class BookOut {
       this.error.set(r.error);
       return scrollTo(0, 0);
     }
-    this.store.say(`${v.registration} booked out`);
+    this.store.say(`${v.registration} signed out`);
     this.router.navigate(['/visit', v.id]);
   }
   private line(id: string): CheckoutLine {

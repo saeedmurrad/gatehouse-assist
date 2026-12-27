@@ -1,6 +1,6 @@
 # Gatehouse Assist demo
 
-**This demo is only for Yusuf.** It shows how a gatehouse could book vehicles in and out with the route, the radio call and the paperwork check on screen.
+**A demo product. No data in it is real.** It shows how a gatehouse could sign vehicles in and out with the route, the radio call and the paperwork check on screen.
 
 Every company, vehicle, bay, rule and script in it is invented. It is not for live use and must not be given real records.
 
@@ -14,9 +14,14 @@ Every company, vehicle, bay, rule and script in it is invented. It is not for li
 - Books vehicles out only once each entry is dealt with. A missing stamp needs a recorded decision.
 - Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
 - Takes each haulier's daily collection plan from an Excel or CSV file, or pasted rows, in two layouts: a load sheet with a Load ID column and a depot day sheet with a Reference column.
-- Checks a job reference against the plan, on its own screen and inside Book in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
-- Has a bay guide that says where each kind of load reports. It is made from the same rules Book in uses, so the two cannot disagree, and it never suggests a bay that is not settled.
-- Shows the gatehouse notices to whoever logs in, keeps them on the dashboard and repeats them in Book in at the step they apply to. A supervisor posts them and takes them down.
+- Checks a job reference against the plan, on its own screen and inside Sign in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
+- Has a bay guide that says where each kind of load reports. It is made from the same rules Sign in uses, so the two cannot disagree, and it never suggests a bay that is not settled.
+- Shows live bays on a plan of the yard: free, allocated or in use, by which vehicle and since when. An officer allocates, moves or frees a bay, the vehicle is drawn driving to it, and a second vehicle for a taken bay is stopped until someone gives a reason. It shows where vehicles were sent and does not track them.
+- Passes instructions to the next officer. They appear at login and stay on the dashboard until marked done.
+- Offers quick tips beside the work and from the menu on every screen.
+- Keeps an Excel file in step with the register (Chrome or Edge on a computer), and exports a day or the whole register to Excel or PDF. The file is written from the app and never read back.
+- Installs as an app and opens without a connection.
+- Shows the gatehouse notices to whoever logs in, keeps them on the dashboard and repeats them in Sign in at the step they apply to. A supervisor posts them and takes them down.
 - Holds a vehicle at the gate when a notice says it needs authorisation, until the officer records who gave it.
 - Records shift handovers against a short checklist.
 - Includes a dashboard, traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
@@ -59,3 +64,17 @@ The published site is the contents of `dist/gatehouse-assist/browser`, pushed to
 - Icons are from [Lucide](https://lucide.dev), under the ISC licence.
 - Excel files are read with [read-excel-file](https://gitlab.com/catamphetamine/read-excel-file), under the MIT licence.
 - Fonts are Hanken Grotesk and Barlow Semi Condensed, under the SIL Open Font Licence, packaged by [Fontsource](https://fontsource.org).
+
+## Security
+
+This is a demo and must not hold real records.
+
+- The login is only a front door. The site has no server, so the name and password can be read in this code.
+- Records stay in the browser that made them, unencrypted. Nothing is sent anywhere. Anyone who uses that browser can read them.
+- The app makes no requests to other sites. Fonts and code are served from the same place as the page.
+- It does not operate gates, radios, alarms or cameras.
+- Live use needs proper accounts with roles checked on a server, a protected database, backups that have been tested, an agreed time to keep records, and approval from the site's IT and management.
+
+## A real site
+
+Everything about the site is data in `src/content`: the yard drawing, bays, rules, notices and tips. Keep a real site's content in a private copy.

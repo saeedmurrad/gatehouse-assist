@@ -8,6 +8,7 @@ import { Store } from '../store';
 import { EntryEditor } from '../ui/entry-editor';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { Tips } from '../ui/tips';
 import { YardMap } from '../ui/yard-map';
 
 /** Side views drawn on a 74 by 34 grid. */
@@ -20,10 +21,10 @@ const SHAPES: Record<VehicleType, string> = {
 const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 54], ARTIC: [10, 20, 40, 60], OTHER: [20, 52] };
 
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, Icon, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, Icon, Tips, YardMap, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Book in</h1><p>Four short steps. Nothing is saved until the last one.</p></div></header>
+      <header class="pagehead"><div><h1>Sign in a vehicle</h1><p>Four short steps. Nothing is saved until the last one.</p></div></header>
       <ol class="steps">
         @for (name of ['Vehicle', 'Company and load', 'Check details', 'Save']; track name; let i = $index) {
           <li [class.now]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null">{{ i + 1 }}. {{ name }}</li>
@@ -49,7 +50,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
                 <div class="note stop stack tight" role="alert">
                   <p><b>Stop. There is a notice about {{ n.registration }}.</b> {{ n.text }} Only {{ n.authorisers }} can authorise it.</p>
                   <label class="field"><span>Who authorised it? Leave this empty if nobody has yet.</span><input name="authorised" autocomplete="off" [ngModel]="authorisedBy()" (ngModelChange)="authorisedBy.set($event)" /></label>
-                  <p class="small">Book it in either way, so the arrival is on record. It cannot be sent in until an authoriser is recorded.</p>
+                  <p class="small">Sign it in either way, so the arrival is on record. It cannot be sent in until an authoriser is recorded.</p>
                 </div>
               }
               <fieldset><legend>Vehicle</legend><div class="tiles vehicles">
@@ -92,6 +93,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
                 @if (vehicle(); as v) { <span class="badge">{{ v | words }}</span> }</div>
               <p class="strong">{{ company() || 'Company not entered yet' }}</p>
               <p class="muted">{{ open().length }} vehicles are already here. The plan shows which bays are in use.</p>
+              <app-tips [at]="step() === 1 ? 'VEHICLE' : 'LOAD'" />
             </div>
           </aside>
         </div>
@@ -173,6 +175,7 @@ export class BookIn {
   protected readonly fromPlan = inject(ActivatedRoute).snapshot.queryParamMap.get('reference') ?? '';
 
   constructor() {
+    this.registration.set(inject(ActivatedRoute).snapshot.queryParamMap.get('reg') ?? '');
     const company = inject(ActivatedRoute).snapshot.queryParamMap.get('company');
     if (!this.fromPlan || !company) return;
     this.company.set(company);

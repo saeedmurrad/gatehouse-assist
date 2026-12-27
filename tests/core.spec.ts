@@ -4,10 +4,12 @@ import { evaluate } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
 import { bayGuide } from '../src/core/guide';
+import { driveTo, Pose, TURN } from '../src/core/drive';
 import { placeFor } from '../src/core/places';
 import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
+import { USUAL, workbook } from '../src/core/register';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
-import { Draft, PlanLoadDraft, Purpose, Role, State, VehicleType } from '../src/core/types';
+import { Draft, Place, PlanLoadDraft, Purpose, Role, State, VehicleType } from '../src/core/types';
 
 const ev = (company: string, vehicle: VehicleType, purpose: Purpose, goods: string, trailer = '') =>
   evaluate(SAMPLE_SITE, { company, vehicle, purpose, goods, trailer });
@@ -461,5 +463,133 @@ describe('bay guide', () => {
   it('never guesses a bay that is not settled', () => {
     expect(line('S04')).toMatchObject({ kind: 'OPEN', sendTo: 'Goods In', place: '' });
     expect(line('S02').note).toBe('Not settled yet. Ask each time and enter what they say. Bay 1 and Bay 2 have both been mentioned.');
+  });
+});
+
+describe('bays', () => {
+  const load = (over: Partial<Draft> = {}): Draft => ({ ...emptyDraft('COLLECTING', 'STANDARD'), trailer: 'T1', reference: '100', depot: 'MAIN', ...over });
+  const arrive = (registration: string, drafts = [load()]) => app.createVisit(van({ registration, vehicle: 'ARTIC', company: 'Northwell Haulage', drafts }));
+  const bay = (name: string) => app.bayBoard().find((b) => b.place.name === name)!;
+  const give = (registration: string, place: string, over = {}) => {
+    const v = app.openVisits().find((x) => x.registration === registration)!;
+    return app.allocateBay({ activityId: v.activities[0].id, rowVersion: v.rowVersion, place, toldBy: 'Dispatch', ...over });
+  };
+
+  it('goes from free, to allocated at the gate, to in use once entry is confirmed', () => {
+    arrive('AA1');
+    expect(bay('Bay 5').status).toBe('FREE');
+    expect(app.awaitingBay().map((v) => v.registration)).toEqual(['AA1']);
+    clock = '2026-12-27T10:05:00.000Z';
+    const v = give('AA1', 'Bay 5');
+    expect(v.activities[0]).toMatchObject({ status: 'BOOKED', reportingPoint: 'Bay 5', adviceFrom: 'Dispatch' });
+    expect(bay('Bay 5')).toMatchObject({ status: 'ALLOCATED', uses: [{ since: clock }] });
+    clock = '2026-12-27T10:09:00.000Z';
+    app.confirmEntry(v.id, v.rowVersion);
+    expect(bay('Bay 5')).toMatchObject({ status: 'IN_USE', uses: [{ since: clock }] });
+    expect(app.awaitingBay()).toEqual([]);
+    expect(app.history(v.id).map((e) => e.summary)).toContain('Bay 5 allocated to AA1, as told by Dispatch');
+  });
+  it('never gives a bay without saying who gave it, or a move without a reason', () => {
+    arrive('AA1');
+    expect(code(() => give('AA1', 'Bay 5', { toldBy: ' ' }))).toBe('INVALID');
+    expect(code(() => give('AA1', 'Bay 99'))).toBe('INVALID');
+    give('AA1', 'Bay 5');
+    expect(code(() => give('AA1', 'Bay 7'))).toBe('INVALID');
+    const v = give('AA1', 'Bay 7', { reason: 'Bay 5 shutter stuck' });
+    expect([bay('Bay 5').status, bay('Bay 7').status]).toEqual(['FREE', 'ALLOCATED']);
+    expect(app.history(v.id).map((e) => e.summary)).toContain('AA1 moved from Bay 5 to Bay 7, as told by Dispatch: Bay 5 shutter stuck');
+  });
+  it('catches two vehicles given one bay, and shows it if a person decides to share', () => {
+    arrive('AA1');
+    arrive('BB2', [load({ reference: '200' })]);
+    give('AA1', 'Bay 5');
+    expect(code(() => give('BB2', 'Bay 5'))).toBe('BAY_TAKEN');
+    expect(app.bayTaken('bay 5, chilled store', '').map((u) => u.visit.registration)).toEqual(['AA1']);
+    give('BB2', 'Bay 5', { shareReason: 'Leaves in five minutes' });
+    expect(bay('Bay 5')).toMatchObject({ status: 'CLASH' });
+    give('BB2', 'Rear yard', { reason: 'Clear the bay' });
+    give('AA1', 'Rear yard', { reason: 'Clear the bay' });
+    expect(bay('Rear yard')).toMatchObject({ status: 'ALLOCATED', uses: [{}, {}] });
+  });
+  it('takes a bay back only before the vehicle has gone in', () => {
+    arrive('AA1');
+    let v = give('AA1', 'Bay 5');
+    v = app.withdrawBay(v.activities[0].id, v.rowVersion, 'Dispatch changed the plan');
+    expect(v.activities[0]).toMatchObject({ status: 'AWAITING', reportingPoint: '' });
+    expect(bay('Bay 5').status).toBe('FREE');
+    v = give('AA1', 'Bay 5');
+    v = app.confirmEntry(v.id, v.rowVersion);
+    expect(code(() => app.withdrawBay(v.activities[0].id, v.rowVersion, 'x'))).toBe('INVALID');
+  });
+  it('asks why when a load is sent somewhere other than the place in its rule', () => {
+    const v = app.createVisit(van({ registration: 'CC3' }));
+    expect(bay('Parcel Desk').status).toBe('ALLOCATED');
+    expect(code(() => give('CC3', 'Bay 2'))).toBe('INVALID');
+    expect(give('CC3', 'Bay 2', { reason: 'Desk closed' }).activities[0]).toMatchObject({ status: 'BOOKED', overrideReason: 'Desk closed' });
+    expect(give('CC3', 'Parcel Desk', { reason: 'Open again' }).activities[0]).toMatchObject({ reportingPoint: 'Parcel Desk, beside Bay 9', overrideReason: '', status: 'BOOKED' });
+    expect(app.visit(v.id)!.activities[0].sentAt).toBe(clock);
+  });
+  it('frees the bay when the vehicle leaves', () => {
+    arrive('AA1');
+    let v = give('AA1', 'Bay 5');
+    v = app.confirmEntry(v.id, v.rowVersion);
+    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    expect(bay('Bay 5').status).toBe('FREE');
+  });
+  it('can draw a drive between any two places, ending exactly where the vehicle is parked', () => {
+    const at = (p: Place): Pose => ({ x: p.x, y: p.y, turn: TURN[p.heading] });
+    const { places, yard } = SAMPLE_SITE;
+    const gate: Pose = { x: yard.gateQueue.x + 60, y: yard.gateQueue.y, turn: 180 };
+    for (const to of places) {
+      for (const [name, from] of [['gate', gate], ...places.filter((p) => p !== to).map((p) => [p.name, at(p)])] as [string, Pose][]) {
+        const drive = driveTo(SAMPLE_SITE, from, 60, { place: to, end: at(to) });
+        expect(drive, `${name} to ${to.name}`).toBeDefined();
+        expect(drive!.at(0).x).toBeCloseTo(from.x);
+        expect(drive!.at(0).y).toBeCloseTo(from.y);
+        expect(drive!.at(1)).toEqual(at(to));
+        // No jump between frames.
+        for (let i = 1; i <= 200; i++) {
+          const [a, b] = [drive!.at((i - 1) / 200), drive!.at(i / 200)];
+          expect(Math.hypot(a.x - b.x, a.y - b.y), `${name} to ${to.name} at ${i}`).toBeLessThan(26);
+        }
+      }
+      expect(driveTo(SAMPLE_SITE, at(to), 60, 'EXIT'), `${to.name} to exit`).toBeDefined();
+    }
+  });
+});
+
+describe('instructions for the next officer', () => {
+  it('are saved as they are written, passed on at the handover and stay open until done', () => {
+    const v = app.createVisit(van());
+    const a = app.addInstruction({ text: 'Count the keys' });
+    const b = app.addInstruction({ text: 'Chase the pass', visitId: v.id, important: true });
+    const c = app.addInstruction({ text: 'Wrong one' });
+    app.removeInstruction(c.id);
+    expect(app.openInstructions()).toEqual([]);
+    const h = app.handOver('Night officer', '', []);
+    expect(h.instructions).toEqual([a.id, b.id]);
+    expect(app.openInstructions().map((i) => [i.text, i.registration, i.to])).toEqual([['Chase the pass', 'DEMO 1', 'Night officer'], ['Count the keys', '', 'Night officer']]);
+    expect(code(() => app.removeInstruction(a.id))).toBe('INVALID');
+    app.completeInstruction(a.id);
+    expect(code(() => app.completeInstruction(a.id))).toBe('INVALID');
+    // What is still open goes on to the officer after.
+    expect(app.handOver('Day officer', '', []).instructions).toEqual([b.id]);
+    expect(app.openInstructions()).toMatchObject([{ to: 'Day officer' }]);
+  });
+  it('needs some words', () => expect(code(() => app.addInstruction({ text: ' ' }))).toBe('INVALID'));
+});
+
+describe('register for Excel and PDF', () => {
+  it('uses the usual columns, oldest first, with an empty Time out until the vehicle leaves', () => {
+    app.createVisit(van());
+    clock = '2026-12-28T09:00:00.000Z';
+    app.createVisit(van({ registration: 'demo 2' }));
+    const [all, here] = workbook(SAMPLE_SITE, app.traffic(), { columns: USUAL, sheets: 'ONE' });
+    expect(all.columns.map((c) => c.head)).toEqual(['Date', 'Haulier', 'Reference', 'Depot', 'Registration', 'Trailer number', 'Time in', 'Time out', 'Collecting or delivering']);
+    expect(all.rows[0]).toEqual(['27/12/2026', 'Bramble Couriers', 'PARCELS', 'PARCEL DESK', 'DEMO 1', 'VAN', '10:00', '', 'Collecting']);
+    expect([all.rows.length, here.rows.length]).toEqual([2, 2]);
+    expect(workbook(SAMPLE_SITE, app.traffic(), { columns: ['registration'], sheets: 'DAILY' }).map((t) => [t.name, t.rows])).toEqual([
+      ['Here now', [['DEMO 1'], ['DEMO 2']]], ['28-12-2026', [['DEMO 2']]], ['27-12-2026', [['DEMO 1']]],
+    ]);
   });
 });

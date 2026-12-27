@@ -16,7 +16,7 @@ type Range = 'ALL' | 'TODAY' | 'YESTERDAY' | 'WEEK';
     <div class="stack">
       <header class="pagehead"><div><h1>Traffic register</h1><p>Every collection and delivery, newest first.</p></div>
         @if (store.role() === 'SUPERVISOR') {
-          <div class="row no-print"><button type="button" class="btn" (click)="export()"><app-icon name="download" [size]="16" />Export CSV</button><button type="button" class="btn" (click)="print()"><app-icon name="printer" [size]="16" />Print</button></div>
+          <div class="row no-print"><button type="button" class="btn" (click)="export()"><app-icon name="download" [size]="16" />Export CSV</button><a class="btn" routerLink="/records"><app-icon name="file-spreadsheet" [size]="16" />Excel and PDF</a><button type="button" class="btn" (click)="print()"><app-icon name="printer" [size]="16" />Print</button></div>
         } @else { <span class="muted small">Exporting and printing are for supervisors.</span> }
       </header>
       <section class="panel flush">

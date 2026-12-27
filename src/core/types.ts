@@ -81,6 +81,42 @@ export interface Place {
   y: number;
   heading: 'N' | 'E' | 'S' | 'W';
   route: [number, number][];
+  /** True for a bay that takes one vehicle at a time. An area such as a yard takes several. */
+  single?: boolean;
+  /** The marked ground of the place on the plan, as x, y, width and height. It shows the state and can be selected. */
+  pad?: [number, number, number, number];
+}
+/** The drawing of the site, as outlines. A real site supplies its own, and nothing else in the app changes. */
+export interface YardPlan {
+  width: number;
+  height: number;
+  /** Shapes drawn back to front. The kind picks the paint. */
+  shapes: { kind: 'verge' | 'tarmac' | 'road' | 'fence' | 'kerb' | 'lane' | 'marking' | 'shadow' | 'roof' | 'ridge' | 'shutter'; d: string }[];
+  /** Text on the plan. A short form is used on small plans. */
+  labels: { kind: 'zone' | 'ground' | 'bay'; text: string; short?: string; x: number; y: number; shortX?: number }[];
+  /** The road in, from the edge of the plan to the gate. Each place's own route carries on from it. */
+  entrance: [number, number][];
+  barrier: string;
+  /** Where a vehicle that leaves drives off the plan. */
+  exit: [number, number][];
+  /** Other ways a vehicle can be driven: through roads, and the way out of an area. */
+  lanes: [number, number][][];
+  /** Where vehicles wait at the gate, and where a vehicle on site with no place is drawn. */
+  gateQueue: { x: number; y: number; step: number; heading: Place['heading'] };
+  unplaced: { x: number; y: number; step: number; heading: Place['heading'] };
+}
+/** A vehicle and the place it was last told to go to. ALLOCATED: told, still at the gate. IN_USE: sent in to it. */
+export interface BayUse {
+  visit: VisitView;
+  activity: Activity;
+  state: 'ALLOCATED' | 'IN_USE';
+  since: string;
+}
+export interface BayState {
+  place: Place;
+  /** CLASH: more than one vehicle has been given a bay that takes one. */
+  status: 'FREE' | 'ALLOCATED' | 'IN_USE' | 'CLASH';
+  uses: BayUse[];
 }
 export interface CallPolicy {
   team: string;
@@ -89,7 +125,17 @@ export interface CallPolicy {
   /** Load code to the reporting point an officer may choose once every call has gone unanswered. */
   fallback: Record<string, string>;
 }
+export type TipPlace = 'VEHICLE' | 'LOAD' | 'DETAILS' | 'BAYS' | 'RADIO' | 'SIGN_OUT' | 'EMERGENCY' | 'SHIFT' | 'PRINTER';
+export interface Tip {
+  id: string;
+  /** Where in the work it helps. */
+  at: TipPlace[];
+  icon: string;
+  title: string;
+  text: string;
+}
 export interface SiteContent {
+  yard: YardPlan;
   places: Place[];
   calls: CallPolicy;
   handoverChecks: string[];
@@ -110,6 +156,12 @@ export interface SiteContent {
   /** The notices the demo starts with. */
   dutyNotices: NoticeDraft[];
   notices: { stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
+  /** Short training tips, shown where the officer is working. */
+  tips: Tip[];
+  /** The handover the demo starts with. */
+  demoHandover: { minutesAgo: number; from: string; to: string; notes: string; undone: string[]; instructions: { text: string; important?: boolean; done?: boolean }[] };
+  /** Who usually gives a bay, offered as a quick choice. */
+  bayGivers: string[];
   demo: DemoVisit[];
   plans: SamplePlan[];
   /** Minutes before the planned collection time at which an arrival counts as early. */
@@ -197,6 +249,8 @@ export interface Activity extends Draft {
   closedAt: string | null;
   outcomeReason: string;
   stamp: StampState | null;
+  /** When the reporting point was last given. With two entries, the later instruction says where the vehicle is. */
+  sentAt: string | null;
   ruleId: string | null;
   rulesVersion: string;
   /** What the officer entered and what the rules suggested at the time. Never rewritten by later rules. */
@@ -239,6 +293,27 @@ export interface Incident {
   clearedBy: string;
   notes: { at: string; officer: string; text: string }[];
 }
+export interface InstructionDraft {
+  text: string;
+  important?: boolean;
+  /** The open visit it is about, if it is about one vehicle. */
+  visitId?: string;
+}
+/** Something the officer on duty asks the next one to do. It stays in view until somebody marks it done. */
+export interface Instruction {
+  id: string;
+  text: string;
+  important: boolean;
+  visitId: string;
+  registration: string;
+  from: string;
+  at: string;
+  /** Set when the shift is handed over. Until then it is still being written and can be removed. */
+  handoverId: string;
+  to: string;
+  doneAt: string | null;
+  doneBy: string;
+}
 export interface Handover {
   id: string;
   at: string;
@@ -248,6 +323,8 @@ export interface Handover {
   done: string[];
   notDone: string[];
   openVisits: string[];
+  /** The instructions that were open when the shift changed. */
+  instructions: string[];
 }
 /* ---------- Daily collection plans ---------- */
 export type PlanLayout = 'LOAD_SHEET' | 'DEPOT_DAY' | 'BY_HAND';
@@ -297,7 +374,7 @@ export interface PlanLoadView extends PlanLoad {
 export interface PlanCheck {
   state: 'ON_PLAN' | 'OTHER_DAY' | 'NOT_ON_PLAN' | 'NO_PLAN';
   load: PlanLoadView | null;
-  /** The plan names a different haulier from the one being booked in. */
+  /** The plan names a different haulier from the one being signed in. */
   otherHaulier: boolean;
   /** Another open or finished visit already used this reference. */
   usedBy: Visit | null;
@@ -328,7 +405,7 @@ export interface NoticeDraft {
   title: string;
   text: string;
   icon?: string;
-  /** Book in repeats the notice beside every collection. */
+  /** Sign in repeats the notice beside every collection. */
   collections?: boolean;
   /** Set when the notice is about one vehicle that must not enter without authorisation. */
   registration?: string;
@@ -358,7 +435,7 @@ export interface BayGuideRow {
   note: string;
 }
 export interface State {
-  schema: 5;
+  schema: 6;
   seq: number;
   visits: Visit[];
   activities: Activity[];
@@ -367,6 +444,7 @@ export interface State {
   calls: Call[];
   incidents: Incident[];
   handovers: Handover[];
+  instructions: Instruction[];
   plans: Plan[];
   planLoads: PlanLoad[];
   notices: Notice[];

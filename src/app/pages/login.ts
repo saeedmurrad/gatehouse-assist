@@ -13,17 +13,17 @@ import { YardMap } from '../ui/yard-map';
         <p class="brandline"><span class="mark"><app-icon name="truck" [size]="18" style="color: #111" /></span>Gatehouse Assist</p>
         <div class="pitch">
           <h1>Know what is at the gate, where it is going and what to say.</h1>
-          <p>Book vehicles in and out in under a minute, with the route, the radio call and the paperwork check on screen.</p>
+          <p>Sign vehicles in and out, with the bay, the radio call and the paperwork check on screen.</p>
         </div>
         <app-yard-map [visits]="open()" [still]="true" route="Bay 7" />
         <ul class="points">
-          <li><app-icon name="map-pin" />Live plan of the yard</li>
+          <li><app-icon name="map-pin" />Live bays on a plan of the yard</li>
           <li><app-icon name="radio" />Radio calls timed and logged</li>
           <li><app-icon name="stamp" />No vehicle leaves unchecked</li>
         </ul>
       </section>
       <div class="side2"><form class="card" (ngSubmit)="submit()">
-        <div class="stack tight"><h2>Log in</h2><p class="muted">Use the details you were sent with this link.</p></div>
+        <div class="stack tight"><h2>Log in</h2><p class="muted">Use the details you were sent with this link. This is a demo product, and no data in it is real.</p></div>
         <label class="field"><span>Username</span>
           <input name="username" autocomplete="username" autocapitalize="none" [(ngModel)]="username" /></label>
         <label class="field"><span>Password</span>
@@ -35,7 +35,7 @@ import { YardMap } from '../ui/yard-map';
   `,
   styles: `
     :host { display: block; }
-    .login { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); min-height: calc(100dvh - 34px); }
+    .login { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(340px, 1fr); min-height: calc(100dvh - 40px); }
     .hero { background: #101418; color: #c9d0da; padding: clamp(24px, 4vw, 56px); display: grid; gap: 28px; align-content: center; }
     .brandline { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 17px; }
     .pitch { display: grid; gap: 12px; max-width: 620px; }

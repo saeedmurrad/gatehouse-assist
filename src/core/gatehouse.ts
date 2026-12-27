@@ -1,13 +1,14 @@
-import { evaluate, missingItems } from './engine';
+import { changedFields, evaluate, missingItems } from './engine';
+import { placeFor, usesOf, whereIs } from './places';
 import { referenceKey } from './plan';
 import { csvCell, elapsed, minutesBetween, nameKey, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
 import {
-  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Notice, NoticeDraft, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
+  Activity, Actor, AuditEvent, BayState, BayUse, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Instruction, InstructionDraft, Notice, NoticeDraft, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
   Purpose, SiteContent, StampState, State, TrafficRow,
   VehicleType, Visit, VisitView,
 } from './types';
 
-export type ErrorCode = 'INVALID' | 'DUPLICATE_OPEN' | 'CONFLICT' | 'FORBIDDEN' | 'NOT_FOUND' | 'NOT_SAVED';
+export type ErrorCode = 'INVALID' | 'DUPLICATE_OPEN' | 'BAY_TAKEN' | 'CONFLICT' | 'FORBIDDEN' | 'NOT_FOUND' | 'NOT_SAVED';
 export class GatehouseError extends Error {
   constructor(readonly code: ErrorCode, message: string, readonly visitId?: string) {
     super(message);
@@ -28,6 +29,18 @@ export interface NewVisit {
   /** Who authorised entry, when a notice restricts this vehicle. May be left empty and recorded later. */
   authorisedBy?: string;
   drafts: Draft[];
+}
+export interface BayRequest {
+  activityId: string;
+  rowVersion: number;
+  /** The name of a place on the plan. */
+  place: string;
+  /** Who gave the bay. The software never chooses one. */
+  toldBy: string;
+  /** Why the vehicle is being moved, or sent somewhere other than the rule's own place. */
+  reason?: string;
+  /** Why a bay that takes one vehicle is being given to a second. */
+  shareReason?: string;
 }
 export interface CheckoutLine {
   activityId: string;
@@ -60,7 +73,7 @@ const restrictionIn = (s: State, registration: string) => {
   const key = registrationKey(registration);
   return key ? s.notices.find((n) => n.registrationKey === key) : undefined;
 };
-const emptyState = (): State => ({ schema: 5, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], plans: [], planLoads: [], notices: [], audit: [], requests: {}, answers: {} });
+const emptyState = (): State => ({ schema: 6, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {}, answers: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -152,6 +165,18 @@ export class Gatehouse {
   activeIncident(): Incident | undefined {
     return this.state.incidents.find((i) => !i.clearedAt);
   }
+  /** Instructions passed on at a handover and not done yet, the important ones first. */
+  openInstructions(): Instruction[] {
+    return this.state.instructions.filter((i) => i.handoverId && !i.doneAt).sort((a, b) => Number(b.important) - Number(a.important) || a.at.localeCompare(b.at));
+  }
+  /** Instructions being written for the next officer. They are saved as they are added and passed on at the handover. */
+  draftInstructions(): Instruction[] {
+    return this.state.instructions.filter((i) => !i.handoverId);
+  }
+  /** Every instruction that belongs to these ids, for looking back at a handover. */
+  instructionsIn(ids: string[]): Instruction[] {
+    return this.state.instructions.filter((i) => ids.includes(i.id));
+  }
   handovers(): Handover[] {
     return [...this.state.handovers].reverse();
   }
@@ -189,6 +214,24 @@ export class Gatehouse {
   }
   /* ---------- Daily collection plans ---------- */
   /** Days that have a plan, newest first. */
+  /** Every place on the plan with the vehicles given it: free, allocated, in use, or given to too many. */
+  bayBoard(): BayState[] {
+    const open = this.openVisits();
+    return this.content.places.map((place) => {
+      const uses = usesOf(this.content, open, place.name);
+      const status = !uses.length ? 'FREE' : place.single && uses.length > 1 ? 'CLASH' : uses.some((u) => u.state === 'IN_USE') ? 'IN_USE' : 'ALLOCATED';
+      return { place, status, uses };
+    });
+  }
+  /** The vehicles already given the bay that this text names, leaving out one visit. Empty for an area or free text. */
+  bayTaken(reportingPoint: string, ignoreVisitId = ''): BayUse[] {
+    const place = placeFor(this.content, reportingPoint);
+    return place?.single ? usesOf(this.content, this.openVisits(), place.name).filter((u) => u.visit.id !== ignoreVisitId) : [];
+  }
+  /** Open vehicles that have not been given a place yet, the longest waiting first. */
+  awaitingBay(): VisitView[] {
+    return this.openVisits().filter((v) => !whereIs(this.content, v)).reverse();
+  }
   notices(): Notice[] {
     return this.state.notices;
   }
@@ -331,12 +374,90 @@ export class Gatehouse {
       if (correcting && !reason.trim()) throw new GatehouseError('INVALID', 'Give a reason for correcting a saved booking.');
       const before = structuredClone(activity);
       Object.assign(activity, this.assess(visit, draft, activity.sequence === 1));
+      if (activity.reportingPoint !== before.reportingPoint) activity.sentAt = activity.reportingPoint ? this.now() : null;
       if (activity.sequence === 1) visit.trailer = activity.trailer;
       if (correcting && activity.status === 'AWAITING') throw new GatehouseError('INVALID', `Not saved. ${activity.missing[0]}`);
       if (activity.status === 'BOOKED') activity.bookedAt ??= this.now();
       visit.rowVersion++;
       this.log(s, 'activity', activity.id, visit.id, correcting ? 'CORRECTION' : 'UPDATE',
         correcting ? `Booking corrected: ${tidy(reason)}` : activity.status === 'BOOKED' ? 'Details completed' : 'Details updated, still awaiting confirmation', before, activity);
+      return visit.id;
+    });
+    return this.visit(visitId)!;
+  }
+
+  /** Takes a bay back from a vehicle that has not gone in to it. The vehicle waits at the gate for a new one. */
+  withdrawBay(activityId: string, rowVersion: number, reason: string): VisitView {
+    const visitId = this.change((s) => {
+      const activity = s.activities.find((a) => a.id === activityId);
+      if (!activity) throw new GatehouseError('NOT_FOUND', 'That entry no longer exists.');
+      const visit = this.editable(s, activity.visitId, rowVersion);
+      if (!isLive(activity) || !activity.reportingPoint) throw new GatehouseError('INVALID', 'This vehicle has no bay to take back.');
+      if (visit.status !== 'AT_GATE') throw new GatehouseError('INVALID', 'This vehicle has gone in. Move it somewhere else to free the bay.');
+      if (!tidy(reason)) throw new GatehouseError('INVALID', 'Say why the bay is being taken back.');
+      const before = structuredClone(activity);
+      const from = placeFor(this.content, activity.reportingPoint)?.name ?? activity.reportingPoint;
+      const { purpose, goods, trailer, reference, depot, acks } = activity;
+      Object.assign(activity, this.assess(visit, { purpose, goods, trailer, reference, depot, acks, reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '' }, activity.sequence === 1));
+      activity.sentAt = null;
+      visit.rowVersion++;
+      this.log(s, 'activity', activity.id, visit.id, 'BAY', `${from} taken back from ${visit.registration}: ${tidy(reason)}`, before, activity);
+      return visit.id;
+    });
+    return this.visit(visitId)!;
+  }
+
+  /**
+   * Gives a vehicle a place on the plan, moves it to another, or frees a bay by moving it to an area.
+   * A person always names the place. A bay that takes one vehicle is not given to a second without a reason.
+   */
+  allocateBay(req: BayRequest): VisitView {
+    const visitId = this.change((s) => {
+      const activity = s.activities.find((a) => a.id === req.activityId);
+      if (!activity) throw new GatehouseError('NOT_FOUND', 'That entry no longer exists.');
+      const visit = this.editable(s, activity.visitId, req.rowVersion);
+      if (!isLive(activity)) throw new GatehouseError('INVALID', 'This entry is closed.');
+      const place = this.content.places.find((p) => p.name === req.place);
+      if (!place) throw new GatehouseError('INVALID', 'Choose a place on the plan.');
+      const from = placeFor(this.content, activity.reportingPoint);
+      if (from?.name === place.name) throw new GatehouseError('INVALID', `${visit.registration} already has ${place.name}.`);
+      const [toldBy, reason, shareReason] = [tidy(req.toldBy), tidy(req.reason ?? ''), tidy(req.shareReason ?? '')];
+      if (!toldBy) throw new GatehouseError('INVALID', 'Enter who gave the bay.');
+      const moving = !!activity.reportingPoint;
+      if (moving && !reason) throw new GatehouseError('INVALID', 'Say why the vehicle is being moved.');
+
+      const open = s.visits.filter(isOpen).map((v) => ({ ...v, activities: s.activities.filter((a) => a.visitId === v.id).sort((a, b) => a.sequence - b.sequence) }));
+      const others = usesOf(this.content, open, place.name).filter((u) => u.visit.id !== visit.id);
+      if (place.single && others.length && !shareReason) {
+        const o = others[0];
+        throw new GatehouseError('BAY_TAKEN', `${place.name} is ${o.state === 'IN_USE' ? 'in use by' : 'allocated to'} ${o.visit.registration}. Choose another bay, or say why both are going to it.`, o.visit.id);
+      }
+
+      // Where the rule has its own place, its wording is kept when the same place is chosen. Anything else needs a reason.
+      const evaluation = evaluate(this.content, { company: visit.company, vehicle: visit.vehicle, purpose: activity.purpose, goods: activity.goods, trailer: visit.trailer });
+      const rule = evaluation.fields.reportingPoint;
+      const fixed = rule.kind === 'SUGGESTED' ? rule.value : '';
+      const asRule = !!fixed && placeFor(this.content, fixed)?.name === place.name;
+      if (fixed && !asRule && !reason) throw new GatehouseError('INVALID', `This load normally goes to ${fixed}. Say why it is going to ${place.name}.`);
+
+      const before = structuredClone(activity);
+      const { purpose, goods, trailer, reference, depot, adviceNote, acks } = activity;
+      const draft: Draft = {
+        purpose, goods, trailer, reference, depot, adviceNote, acks, reportingPoint: asRule ? fixed : place.name, adviceFrom: toldBy,
+        overrideReason: activity.overrideReason,
+      };
+      if (moving) draft.adviceNote = '';
+      if (fixed && !asRule) draft.overrideReason = reason;
+      // The old reason goes once nothing differs from the rule.
+      else if (!changedFields(evaluation, draft, activity.sequence > 1).length) draft.overrideReason = '';
+      Object.assign(activity, this.assess(visit, draft, activity.sequence === 1));
+      activity.sentAt = this.now();
+      if (activity.status === 'BOOKED') activity.bookedAt ??= this.now();
+      visit.rowVersion++;
+      const shared = others.length ? `. Shared with ${others.map((o) => o.visit.registration).join(' and ')}: ${shareReason}` : '';
+      this.log(s, 'activity', activity.id, visit.id, 'BAY',
+        moving ? `${visit.registration} moved from ${from?.name ?? before.reportingPoint} to ${place.name}, as told by ${toldBy}: ${reason}${shared}` : `${place.name} allocated to ${visit.registration}, as told by ${toldBy}${shared}`,
+        before, activity);
       return visit.id;
     });
     return this.visit(visitId)!;
@@ -449,7 +570,7 @@ export class Gatehouse {
       visit.departedAt = this.now();
       visit.status = 'DEPARTED';
       visit.rowVersion++;
-      this.log(s, 'visit', visitId, visitId, 'DEPARTURE', `${visit.registration} booked out after ${elapsed(visit.arrivedAt, visit.departedAt)}`, before, { visit, lines });
+      this.log(s, 'visit', visitId, visitId, 'DEPARTURE', `${visit.registration} signed out after ${elapsed(visit.arrivedAt, visit.departedAt)}`, before, { visit, lines });
     });
     return this.visit(visitId)!;
   }
@@ -458,7 +579,7 @@ export class Gatehouse {
   emergencyExit(visitId: string, rowVersion: number): VisitView {
     this.change((s) => {
       const visit = this.editable(s, visitId, rowVersion);
-      if (!s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'There is no open emergency. Book the vehicle out in the usual way.');
+      if (!s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'There is no open emergency. Sign the vehicle out in the usual way.');
       const before = structuredClone(visit);
       for (const a of s.activities.filter((x) => x.visitId === visitId && isLive(x))) {
         Object.assign(a, { status: 'NOT_COMPLETED', closedAt: this.now(), outcomeReason: 'Left during an emergency. Paperwork not checked.' });
@@ -543,16 +664,60 @@ export class Gatehouse {
       Object.assign(i, { clearedAt: this.now(), clearedBy: tidy(by) });
     });
   }
+  /** Adds one job for the next officer. It is saved at once, so a long shift can build the list as it goes. */
+  addInstruction(draft: InstructionDraft): Instruction {
+    return this.change((s) => {
+      if (!tidy(draft.text)) throw new GatehouseError('INVALID', 'Write what the next officer should do.');
+      const visit = draft.visitId ? s.visits.find((v) => v.id === draft.visitId && isOpen(v)) : undefined;
+      if (draft.visitId && !visit) throw new GatehouseError('NOT_FOUND', 'That vehicle is no longer here.');
+      const i: Instruction = {
+        id: this.id(s, 'T'), text: tidy(draft.text), important: !!draft.important, visitId: visit?.id ?? '', registration: visit?.registration ?? '',
+        from: this.actor().name, at: this.now(), handoverId: '', to: '', doneAt: null, doneBy: '',
+      };
+      s.instructions.push(i);
+      this.log(s, 'instruction', i.id, visit?.id ?? null, 'INSTRUCTION', `Instruction for the next officer: ${i.text}`, null, i);
+      return i;
+    });
+  }
+  /** Takes back an instruction that has not been handed over yet. */
+  removeInstruction(id: string): void {
+    this.change((s) => {
+      const i = s.instructions.find((x) => x.id === id);
+      if (!i) throw new GatehouseError('NOT_FOUND', 'That instruction no longer exists.');
+      if (i.handoverId) throw new GatehouseError('INVALID', 'This was already handed over. Mark it done instead.');
+      s.instructions = s.instructions.filter((x) => x.id !== id);
+      this.log(s, 'instruction', id, i.visitId || null, 'INSTRUCTION', `Instruction taken back: ${i.text}`, i, null);
+    });
+  }
+  completeInstruction(id: string): void {
+    this.change((s) => {
+      const i = s.instructions.find((x) => x.id === id);
+      if (!i) throw new GatehouseError('NOT_FOUND', 'That instruction no longer exists.');
+      if (i.doneAt) throw new GatehouseError('INVALID', `${i.doneBy} already marked this done.`);
+      const before = structuredClone(i);
+      i.doneAt = this.now();
+      i.doneBy = this.actor().name;
+      this.log(s, 'instruction', id, i.visitId || null, 'INSTRUCTION', `Instruction done: ${i.text}`, before, i);
+    });
+  }
   handOver(to: string, notes: string, done: string[]): Handover {
     return this.change((s) => {
       if (!to.trim()) throw new GatehouseError('INVALID', 'Enter who is taking over.');
       const checks = this.content.handoverChecks;
       const h: Handover = {
         id: this.id(s, 'H'), at: this.now(), from: this.actor().name, to: tidy(to), notes: tidy(notes),
-        done: checks.filter((c) => done.includes(c)), notDone: checks.filter((c) => !done.includes(c)), openVisits: s.visits.filter(isOpen).map((v) => v.registration),
+        done: checks.filter((c) => done.includes(c)), notDone: checks.filter((c) => !done.includes(c)), openVisits: s.visits.filter(isOpen).map((v) => v.registration), instructions: [],
       };
+      // Anything still open goes on to the next officer with the new ones.
+      const passed = s.instructions.filter((i) => !i.doneAt);
+      for (const i of passed) {
+        i.handoverId ||= h.id;
+        i.to = h.to;
+      }
+      h.instructions = passed.map((i) => i.id);
       s.handovers.push(h);
-      this.log(s, 'handover', h.id, null, 'HANDOVER', `Shift handed to ${h.to} with ${h.openVisits.length} vehicles open`, null, h);
+      const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+      this.log(s, 'handover', h.id, null, 'HANDOVER', `Shift handed to ${h.to} with ${count(h.openVisits.length, 'vehicle')} open and ${count(passed.length, 'instruction')}`, null, h);
       return h;
     });
   }
@@ -651,6 +816,11 @@ export class Gatehouse {
   saveAnswer(key: string, text: string): void {
     this.change((s) => void (s.answers[key] = text));
   }
+  /** Notes in the audit trail that records left the app. */
+  recordExport(summary: string): void {
+    this.supervisorOnly('export records');
+    this.change((s) => this.log(s, 'report', 'traffic', null, 'EXPORT', summary, null, null));
+  }
   trafficCsv(filter: TrafficFilter): string {
     this.supervisorOnly('export records');
     const rows = this.traffic(filter);
@@ -725,6 +895,7 @@ export class Gatehouse {
     const assessed = this.assess(visit, draft, sequence === 1);
     const activity: Activity = {
       ...assessed, id: this.id(s, 'A'), visitId: visit.id, sequence, bookedAt: assessed.missing.length ? null : this.now(), closedAt: null, outcomeReason: '', stamp: null,
+      sentAt: assessed.reportingPoint ? this.now() : null,
     };
     s.activities.push(activity);
     this.log(s, 'activity', activity.id, visit.id, activity.status === 'BOOKED' ? 'BOOKED' : 'AWAITING',

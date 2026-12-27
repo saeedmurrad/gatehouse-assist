@@ -45,7 +45,7 @@ const DAY = 86_400_000;
               </table></div>
               <div class="row no-print">
                 @if (l.visit; as v) { <a class="btn" [routerLink]="['/visit', v.id]"><span class="plate">{{ v.registration }}</span>Open this visit</a> }
-                @else if (l.day === today()) { <a class="btn primary" routerLink="/book-in" [queryParams]="{ company: l.haulier, reference: l.reference }"><app-icon name="log-in" />Book in this collection</a> }
+                @else if (l.day === today()) { <a class="btn primary" routerLink="/book-in" [queryParams]="{ company: l.haulier, reference: l.reference }"><app-icon name="log-in" />Sign in this collection</a> }
               </div>
             </article>
           }

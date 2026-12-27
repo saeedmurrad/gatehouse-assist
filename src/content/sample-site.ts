@@ -1,4 +1,4 @@
-import { DemoVisit, NoticeDraft, Place, Rule, RuleNote, SamplePlan, SiteContent, VehicleType } from '../core/types';
+import { DemoVisit, NoticeDraft, Place, Rule, RuleNote, SamplePlan, SiteContent, Tip, YardPlan, VehicleType } from '../core/types';
 
 /**
  * An invented site. Every company, bay, code, script and record here is made up for the demo.
@@ -201,7 +201,7 @@ const rules: Rule[] = [
     },
     actions: [
       { kind: 'driver', text: 'Please go to the recycling bay in the yard.' },
-      { kind: 'note', text: 'Book out only when the vehicle has actually left. Nothing closes on a timer.' },
+      { kind: 'note', text: 'Sign out only when the vehicle has actually left. Nothing closes on a timer.' },
     ],
     source: 'Sample rule',
     questionIds: ['P3'],
@@ -276,7 +276,7 @@ const history: DemoVisit[] = [0, 1, 2, 3].flatMap((day) =>
 /* ---------- Daily collection plans ----------
  * Two hauliers send a plan each day, each in its own layout. Times are minutes from now, so the demo always has
  * loads that are collected, here and still to come. Every reference, depot and shipment number is invented. */
-const sheet = { customer: 'Oakfield Fresh', from: 'Oakfield (Main)', temperature: '3' };
+const sheet = { customer: 'Flower Company', from: 'Main site', temperature: '3' };
 const plans: SamplePlan[] = [
   {
     haulier: 'Northwell Haulage',
@@ -308,33 +308,121 @@ const plans: SamplePlan[] = [
   },
 ];
 
-/* ---------- The yard, drawn on an 866 by 486 plan ---------- */
+/* ---------- The yard, drawn on an 866 by 486 plan ----------
+ * Everything the plan shows is data: the outlines, the labels, the way in, and each place with its marked ground.
+ * A real site swaps this block for its own drawing and the rest of the app is unchanged. This layout is invented. */
+const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
 const IN: [number, number][] = [[96, 420], [96, 336]];
+const BAY_X = (i: number) => 186 + i * 62;
 const bays: Place[] = Array.from({ length: 9 }, (_, i) => {
-  const x = 186 + i * 62;
-  return { name: `Bay ${i + 1}`, x, y: 232, heading: 'S', route: [...IN, [x, 336], [x, 302]] };
+  const x = BAY_X(i);
+  return { name: `Bay ${i + 1}`, x, y: 232, heading: 'S', route: [...IN, [x, 336], [x, 302]], single: true, pad: [x - 31, 232, 62, 66] };
 });
 const places: Place[] = [
   ...bays,
-  { name: 'Parcel Desk', x: 746, y: 232, heading: 'S', route: [...IN, [746, 336], [746, 270]] },
-  { name: 'Bay 12', x: 782, y: 136, heading: 'E', route: [...IN, [822, 336], [822, 136], [816, 136]] },
-  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [[96, 420], [96, 50], [272, 50]] },
-  { name: 'Recycling area', x: 140, y: 50, heading: 'E', route: [[96, 420], [96, 50], [132, 50]] },
-  { name: 'Front of Bay 8', x: 575, y: 378, heading: 'E', route: [...IN, [540, 336], [540, 378], [567, 378]] },
+  { name: 'Parcel Desk', x: 746, y: 232, heading: 'S', route: [...IN, [746, 336], [746, 270]], pad: [717, 232, 58, 66] },
+  { name: 'Bay 12', x: 782, y: 136, heading: 'E', route: [...IN, [822, 336], [822, 136], [816, 136]], single: true, pad: [782, 118, 62, 36] },
+  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [[96, 420], [96, 78], [248, 78], [248, 50], [272, 50]], pad: [262, 34, 220, 32] },
+  { name: 'Recycling area', x: 140, y: 50, heading: 'E', route: [[96, 420], [96, 78], [112, 78], [112, 50], [132, 50]], pad: [128, 34, 100, 32] },
+  { name: 'Front of Bay 8', x: 575, y: 378, heading: 'E', route: [...IN, [540, 336], [540, 378], [567, 378]], pad: [560, 364, 140, 28] },
+  { name: 'Holding area', x: 140, y: 378, heading: 'E', route: [...IN, [114, 336], [114, 378], [132, 378]], pad: [130, 364, 230, 28] },
 ];
+const yard: YardPlan = {
+  width: 866,
+  height: 486,
+  shapes: [
+    { kind: 'verge', d: box(0, 0, 866, 486) },
+    { kind: 'tarmac', d: 'M30 14h806a10 10 0 0 1 10 10v378a10 10 0 0 1-10 10H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10z' },
+    { kind: 'road', d: box(0, 430, 866, 48) },
+    { kind: 'tarmac', d: box(74, 410, 44, 22) },
+    { kind: 'fence', d: 'M74 412H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10h806a10 10 0 0 1 10 10v378a10 10 0 0 1-10 10H118' },
+    { kind: 'kerb', d: 'M0 430H74M118 430H866M0 478H866' },
+    { kind: 'lane', d: 'M96 410V78H822V336H96' },
+    { kind: 'marking', d: box(392, 364, 136, 28) },
+    { kind: 'shadow', d: box(158, 98, 630, 140) },
+    { kind: 'roof', d: box(150, 90, 630, 140) },
+    { kind: 'ridge', d: 'M150 160H713M279 90V230M403 90V230M465 90V230M713 90V230M713 176H780' },
+    ...bays.map((b) => ({ kind: 'shutter' as const, d: box(b.x - 16, 223, 32, 7) })),
+    { kind: 'shutter', d: box(730, 223, 32, 7) },
+    { kind: 'shutter', d: box(773, 120, 7, 32) },
+    { kind: 'shadow', d: box(39, 389, 34, 20) },
+    { kind: 'roof', d: box(34, 384, 34, 20) },
+  ],
+  labels: [
+    ...bays.map((b) => ({ kind: 'bay' as const, text: b.name, short: b.name.slice(4), x: b.x, y: 214 })),
+    { kind: 'bay', text: 'Bay 12', short: '12', x: 744, y: 140, shortX: 760 },
+    { kind: 'zone', text: 'Goods in', x: 214, y: 130 },
+    { kind: 'zone', text: 'Chilled', x: 341, y: 130 },
+    { kind: 'zone', text: 'Packing', x: 434, y: 130 },
+    { kind: 'zone', text: 'Main', x: 589, y: 130 },
+    { kind: 'zone', text: 'Garden', x: 746, y: 112 },
+    { kind: 'zone', text: 'Parcel Desk', x: 746, y: 202 },
+    { kind: 'ground', text: 'Gatehouse', x: 51, y: 376 },
+    { kind: 'ground', text: 'Rear yard', x: 372, y: 28 },
+    { kind: 'ground', text: 'Recycling', x: 178, y: 28 },
+    { kind: 'ground', text: 'Holding area', x: 245, y: 405 },
+    { kind: 'ground', text: 'No bay yet', x: 460, y: 405 },
+    { kind: 'ground', text: 'Front of Bay 8', x: 630, y: 405 },
+  ],
+  entrance: [[866, 454], [96, 454]],
+  barrier: 'M76 420h40',
+  exit: [[96, 454], [-80, 454]],
+  lanes: [
+    [[96, 336], [96, 78], [822, 78], [822, 336], [96, 336]],
+    [[132, 50], [240, 50], [240, 78]],
+    [[272, 50], [500, 50], [500, 78]],
+    [[567, 378], [716, 378], [716, 336]],
+    [[132, 378], [376, 378], [376, 336]],
+    [[376, 378], [540, 378]],
+  ],
+  gateQueue: { x: 140, y: 454, step: 100, heading: 'W' },
+  unplaced: { x: 398, y: 378, step: 66, heading: 'E' },
+};
 
 /* ---------- Notices for whoever is on duty ----------
  * The vehicle and the people who can authorise it are invented. Authorisers are named by role, never by name. */
 const dutyNotices: NoticeDraft[] = [
-  { icon: 'log-in', title: 'Book in every vehicle', text: 'Every vehicle that comes on site is booked in, courier vans included. No exceptions.' },
+  { icon: 'log-in', title: 'Sign in every vehicle', text: 'Every vehicle that comes on site is signed in, courier vans included. No exceptions.' },
   { icon: 'signpost', title: 'Drivers use the gatehouse toilet', text: 'Send drivers to the toilet at the gatehouse. They do not use the ones inside the warehouse.' },
   { title: 'QI19 RVX needs authorisation', text: 'This vehicle must not enter the site without prior authorisation. Keep it at the gate and call for a decision.', registration: 'QI19 RVX', authorisers: 'the Site Manager or the Dispatch Manager' },
   { icon: 'thermometer-snowflake', title: 'Fridges on before entry', text: 'Collection drivers switch their fridge on before they enter the site. Ask at the gate.', collections: true },
   { icon: 'clock', title: 'Do not send early lorries away', text: 'If a lorry is early, keep it here and contact Dispatch first. They decide whether it can load.', collections: true },
 ];
 
+/* ---------- Quick tips ----------
+ * Good practice for any gatehouse, in the words an officer would use. Nothing here is a site rule. */
+const tips: Tip[] = [
+  { id: 'plate', at: ['VEHICLE', 'SIGN_OUT'], icon: 'search', title: 'Read the plate yourself', text: 'Look at the vehicle. Do not take the registration from the driver or the paperwork.' },
+  { id: 'every', at: ['VEHICLE'], icon: 'log-in', title: 'Everything gets a record', text: 'Vans and quick drop-offs count too. If it came through the gate, sign it in.' },
+  { id: 'trailer', at: ['VEHICLE', 'DETAILS'], icon: 'truck', title: 'Get the trailer number', text: 'Ask "Can I have your trailer number, please?" On a delivery it is usually the reference too.' },
+  { id: 'four', at: ['LOAD', 'VEHICLE'], icon: 'list-checks', title: 'Ask four things', text: 'Which company, what vehicle, collecting or delivering, and what the load is.' },
+  { id: 'assume', at: ['LOAD'], icon: 'circle-help', title: 'The company does not tell you the load', text: 'The same haulier can bring pallets one day and collect the next. Always ask.' },
+  { id: 'both', at: ['LOAD'], icon: 'layers', title: 'Delivering and collecting?', text: 'Choose Both. It makes two entries, and the vehicle unloads first.' },
+  { id: 'job', at: ['DETAILS', 'LOAD'], icon: 'clipboard-list', title: 'No job number? Call first', text: 'Ask Dispatch and enter what they say. Never make a number up to get past the box.' },
+  { id: 'depot', at: ['DETAILS'], icon: 'signpost', title: 'The depot is not the bay', text: 'The depot is the booking code. The reporting point is where the driver goes.' },
+  { id: 'repeat', at: ['DETAILS', 'BAYS'], icon: 'megaphone', title: 'Say it, then check it', text: 'Tell the driver the bay and what to do there. Ask them to say it back before they pull away.' },
+  { id: 'hold', at: ['BAYS', 'DETAILS'], icon: 'traffic-cone', title: 'No bay yet? Hold them here', text: 'Keep the driver at the gatehouse until someone gives you a bay. "Please wait while I confirm your bay number."' },
+  { id: 'busy', at: ['BAYS'], icon: 'triangle-alert', title: 'Check the bay is free', text: 'Look at the live bays before you send anyone. Two lorries for one bay blocks the lane.' },
+  { id: 'move', at: ['BAYS'], icon: 'route', title: 'Record every move', text: 'If the Yardman moves a lorry, change it here too, or the next officer sends another one to the same bay.' },
+  { id: 'call', at: ['RADIO', 'BAYS'], icon: 'radio', title: 'Who you want, who you are, what you need', text: 'Keep it to one thing at a time, and listen before you speak.' },
+  { id: 'answer', at: ['RADIO'], icon: 'phone', title: 'No answer is not a yes', text: 'Wait, then call again. After three tries, use the fallback in the rulebook if there is one.' },
+  { id: 'words', at: ['RADIO'], icon: 'message-square', title: 'Three phrases that always work', text: '"Received, thank you." "Stand by, please." "Say again, please."' },
+  { id: 'stamp', at: ['SIGN_OUT'], icon: 'stamp', title: 'See the stamp before they go', text: '"Can I see your paperwork and collection stamp, please?" If it is missing, call Dispatch and record who decided.' },
+  { id: 'gone', at: ['SIGN_OUT'], icon: 'log-out', title: 'Sign out when it has gone', text: 'Not when the driver says they are nearly done. The site count is only right if this is.' },
+  { id: 'gate', at: ['SIGN_OUT'], icon: 'check', title: 'Watch the gate close', text: 'Wait until it is fully shut before you turn to the next job.' },
+  { id: 'time', at: ['EMERGENCY'], icon: 'clock', title: 'Write the start time first', text: 'If it is safe, note the time the alarm started before anything else.' },
+  { id: 'out', at: ['EMERGENCY'], icon: 'log-out', title: 'Stop them coming in, let them go out', text: 'Tell arriving drivers there is no entry. Never hold a leaving vehicle for paperwork.' },
+  { id: 'quiet', at: ['EMERGENCY'], icon: 'siren', title: 'Quiet is not all clear', text: 'The alarm stopping, or people walking back in, does not open the site. A named person does.' },
+  { id: 'facts', at: ['EMERGENCY'], icon: 'pencil', title: 'Only write what you were told', text: 'If nobody answered, write that nobody answered.' },
+  { id: 'open', at: ['SHIFT'], icon: 'truck', title: 'Hand over what is unfinished', text: 'Vehicles with no bay, calls nobody answered, and anything you promised a driver.' },
+  { id: 'clear', at: ['SHIFT'], icon: 'message-square', title: 'One instruction, one job', text: 'Write each one so that someone who was not here can do it and tick it off.' },
+  { id: 'floor', at: ['SHIFT'], icon: 'sprout', title: 'Leave it dry and tidy', text: 'Mop up rainwater by the door. A wet floor is the easiest accident to prevent.' },
+  { id: 'print', at: ['PRINTER'], icon: 'printer', title: 'Printer down?', text: 'The booking is still saved. Use the spare printer or a pre-printed form, and write the registration, bay and reference clearly.' },
+];
+
 export const SAMPLE_SITE: SiteContent = {
-  siteName: 'Oakfield sample site',
+  siteName: 'Flower Company',
+  yard,
   places,
   calls: { team: 'Yardman', attempts: 3, waitSeconds: 20, fallback: { GREEN_PALLETS: 'Rear yard', GREY_PALLETS: 'Front of Bay 8' } },
   handoverChecks: ['Radios charged and on their stands', 'Printer has paper', 'Pre-printed forms topped up', 'Gate keys counted', 'Floor clean and dry'],
@@ -400,7 +488,7 @@ export const SAMPLE_SITE: SiteContent = {
   },
   guide: [
     { id: 'arrivals', title: 'Arrivals', lines: [
-      'Book in every vehicle. Check the registration yourself rather than relying on what the driver says.',
+      'Sign in every vehicle. Check the registration yourself rather than relying on what the driver says.',
       'Ask which company, what vehicle, whether they are collecting or delivering, and what the load is.',
       'If the vehicle is delivering and also collecting, make two entries. It unloads first, then reports for the collection.',
       'The depot is the booking code. The reporting point is where the driver goes. They are often different.',
@@ -424,7 +512,7 @@ export const SAMPLE_SITE: SiteContent = {
     { id: 'departures', title: 'Departures and stamps', lines: [
       'Search for the registration, check it against the vehicle, and tick each entry that is finished.',
       'Collections need a stamp. If it is missing, call Dispatch and record who decided and why.',
-      'Waiting does not count as permission. Nothing is booked out on a timer.',
+      'Waiting does not count as permission. Nothing is signed out on a timer.',
     ] },
     { id: 'printer', title: 'Printer or system failure', lines: [
       'If the pass does not print, the booking is still saved. Use a pre-printed form and record that you did.',
@@ -445,6 +533,16 @@ export const SAMPLE_SITE: SiteContent = {
       '"That\'s all done. Thank you. Have a safe journey."',
     ] },
   ],
+  tips,
+  bayGivers: ['Dispatch', 'Yardman', 'Goods In'],
+  demoHandover: {
+    minutesAgo: 445, from: 'Night officer', to: 'Yusuf', notes: 'Quiet night. The spare radio is on the charger by the window.', undone: ['Gate keys counted'],
+    instructions: [
+      { text: 'Count the gate keys. I ran out of time, and the spare set should be in the drawer.', important: true },
+      { text: 'Ring Dispatch about the Kestrel Lane loads. They may swap two of them this afternoon.' },
+      { text: 'Top up the pre-printed forms before the afternoon.', done: true },
+    ],
+  },
   demo: [...history, ...live],
   plans,
   dutyNotices,

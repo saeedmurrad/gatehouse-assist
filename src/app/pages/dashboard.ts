@@ -1,23 +1,39 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { listed, ukDay, ukTime, ukWeekday } from '../../core/text';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { Instructions } from '../ui/instructions';
 import { NoticeList } from '../ui/notices';
 import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [RouterLink, Icon, NoticeList, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, Icon, Instructions, NoticeList, YardMap, FORMAT],
   template: `
     <div class="stack">
       <header class="pagehead">
         <div><h1>{{ greeting() }}, {{ store.name }}</h1><p>{{ today() }}, {{ store.clock() | ukTime }}. {{ store.site.siteName }}.</p></div>
-        <div class="row">
-          <a class="btn primary lg" routerLink="/book-in"><app-icon name="log-in" />Book in</a>
-          <a class="btn dark lg" routerLink="/book-out"><app-icon name="log-out" />Book out</a>
-        </div>
       </header>
+
+      <div class="gate">
+        <form class="act-in" (ngSubmit)="signIn()">
+          <span class="bigicon"><app-icon name="log-in" [size]="26" /></span>
+          <div><h2>Sign in</h2><p>A vehicle is arriving</p></div>
+          <div class="go"><input class="reg" name="in" aria-label="Registration arriving" placeholder="AB12 CDE" autocomplete="off" [ngModel]="arriving()" (ngModelChange)="arriving.set($event)" /><button class="btn lg">Sign in<app-icon name="arrow-right" /></button></div>
+          <p class="hint">Or start without the plate. You check it at the vehicle.</p>
+        </form>
+        <form class="act-out" (ngSubmit)="signOut()">
+          <span class="bigicon"><app-icon name="log-out" [size]="26" /></span>
+          <div><h2>Sign out</h2><p>A vehicle is leaving</p></div>
+          <div class="go"><input class="reg" name="out" aria-label="Registration leaving" placeholder="Plate" autocomplete="off" [ngModel]="departing()" (ngModelChange)="departing.set($event)" /><button class="btn lg">Sign out<app-icon name="arrow-right" /></button></div>
+          <div class="hint quickplates">@for (v of onSite(); track v.id) { <a class="plate" routerLink="/book-out" [queryParams]="{ visit: v.id }">{{ v.registration }}</a> } @empty { <span>{{ departing().trim() ? 'No vehicle on site matches' : 'No vehicles are on site' }}</span> }</div>
+        </form>
+      </div>
+      @if (instructions().length) {
+        <section class="panel" aria-labelledby="left-for-you"><div class="phead"><h2 id="left-for-you">Left for you by the last shift</h2><a class="act" routerLink="/shift">Handover<app-icon name="chevron-right" [size]="16" /></a></div><app-instructions [items]="instructions()" /></section>
+      }
 
       <div class="kpis">
         <div class="kpi"><span>On site now</span><b>{{ summary().onSite }}</b>
@@ -30,10 +46,10 @@ import { YardMap } from '../ui/yard-map';
       <div class="main">
         <div class="stack">
         <section class="panel flush">
-          <div class="phead"><h2>Yard</h2>
-            <p class="legend"><span><i style="background: #5b82ff"></i>Booked</span><span><i style="background: #ffab1a"></i>Awaiting direction</span></p></div>
+          <div class="phead"><h2>Yard now</h2>
+            <a class="act" routerLink="/yard">Allocate and move bays<app-icon name="chevron-right" [size]="16" /></a></div>
           <div class="mapwrap flat"><app-yard-map [visits]="open()" (pick)="go($event)" /></div>
-          <p class="caption"><span class="swipe">Swipe sideways to see the whole yard. </span>Each vehicle is drawn where it was sent. It is not tracked. Select one to open it.</p>
+          <p class="caption"><span class="swipe">Swipe sideways to see the whole yard. </span>Green bays are free. An amber cab is awaiting direction. Vehicles are drawn where they were sent, not tracked.</p>
         </section>
 
 
@@ -71,7 +87,7 @@ import { YardMap } from '../ui/yard-map';
           <section class="panel">
             <div class="phead"><h2>Needs attention</h2><span class="muted small">{{ attention().length }}</span></div>
             @for (a of attention(); track a.id) {
-              <a class="todo" [routerLink]="['/visit', a.id]">
+              <a class="todo" [routerLink]="a.bay ? '/yard' : ['/visit', a.id]" [queryParams]="a.bay ? { visit: a.id } : null">
                 <span class="dot" [class]="a.tone"><app-icon [name]="a.icon" [size]="16" /></span>
                 <span class="grow"><span class="row between" style="gap: 8px"><span class="plate">{{ a.registration }}</span><span class="act">{{ a.action }}<app-icon name="chevron-right" [size]="16" /></span></span>
                   <span class="strong">{{ a.company }}</span><br /><span class="muted">{{ a.text }}</span></span>
@@ -110,13 +126,21 @@ import { YardMap } from '../ui/yard-map';
                 <td data-label="Status"><span class="row" style="gap: 6px"><span [class]="v.status | tone">{{ v.status | words }}</span>
                   @if (waiting(v)) { <span class="badge wait">Awaiting direction</span> }</span></td>
               </tr>
-            } @empty { <tr><td colspan="6" class="empty">No vehicles are booked in. New arrivals appear here.</td></tr> }
+            } @empty { <tr><td colspan="6" class="empty">No vehicles are here. New arrivals appear here.</td></tr> }
           </tbody>
         </table></div>
       </section>
     </div>
   `,
   styles: `
+    .gate { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .gate form { display: grid; grid-template-columns: auto 1fr; gap: 14px 16px; align-items: center; border-radius: 16px; padding: 22px 24px; color: #fff; }
+    .act-in { background: linear-gradient(135deg, #2b58f5, #1736b0); box-shadow: 0 10px 30px -12px #1f49e0; } .act-out { background: linear-gradient(135deg, #262d37, #101418); box-shadow: 0 10px 30px -14px #101418, inset 0 0 0 1px #ffffff14; }
+    .gate h2 { color: #fff; font-size: 26px; letter-spacing: -0.025em; } .gate p { opacity: 0.85; }
+    .bigicon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; background: #ffffff24; }
+    .go { grid-column: 1 / -1; display: flex; gap: 10px; } .go .reg { flex: 1 1 0; max-width: none; min-height: 58px; font-size: 27px; } .go .btn { min-height: 58px; background: #fff; border-color: #fff; color: #101418; font-size: 17px; white-space: nowrap; } .go .btn:hover { background: #e9eeff; }
+    .hint { grid-column: 1 / -1; min-height: 26px; font-size: 14px; } .quickplates { display: flex; flex-wrap: wrap; gap: 8px; } .quickplates a { text-decoration: none; }
+    @media (max-width: 860px) { .gate { grid-template-columns: 1fr; } } @media (max-width: 460px) { .gate form { padding: 18px 16px; } .go .btn { padding-inline: 14px; } .go .reg { font-size: 23px; } }
     .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 2px; position: relative; overflow: hidden; box-shadow: var(--shadow); }
     .kpi span { color: var(--muted); font-weight: 600; font-size: 13.5px; }
@@ -166,6 +190,13 @@ export class Dashboard {
   private readonly router = inject(Router);
   protected readonly at = signal(-1);
   protected readonly open = computed(() => this.store.records().openVisits());
+  protected readonly instructions = computed(() => this.store.records().openInstructions());
+  protected readonly arriving = signal('');
+  protected readonly departing = signal('');
+  protected readonly onSite = computed(() => {
+    const matches = this.departing().trim() ? this.store.records().findOpen(this.departing()) : this.open().slice().reverse();
+    return matches.filter((v) => v.status === 'ON_SITE').slice(0, 4);
+  });
   protected readonly summary = computed(() => this.store.records().summary());
   protected readonly feed = computed(() => this.store.records().feed(6));
   protected readonly notices = computed(() => this.store.records().notices());
@@ -183,14 +214,18 @@ export class Dashboard {
   });
   protected readonly attention = computed(() => {
     const core = this.store.records();
-    return this.open().flatMap((v) => {
-      const base = { id: v.id, registration: v.registration, company: v.company };
+    const clashes = core.bayBoard().filter((b) => b.status === 'CLASH').map((b) => {
+      const last = b.uses.at(-1)!.visit;
+      return { id: last.id, registration: last.registration, company: last.company, bay: true, tone: 'wait', icon: 'triangle-alert', text: `${b.place.name} has been given to ${listed(b.uses.map((u) => u.visit.registration))}.`, action: 'Choose a bay' };
+    });
+    return clashes.concat(this.open().flatMap((v) => {
+      const base = { id: v.id, registration: v.registration, company: v.company, bay: false };
       const stuck = v.activities.find((a) => a.status === 'AWAITING');
       if (stuck) return [{ ...base, tone: 'wait', icon: 'phone', text: stuck.missing[0] ?? 'Details not confirmed.', action: 'Resolve' }];
       if (v.status === 'AT_GATE') return [{ ...base, tone: 'go', icon: 'check', text: `Ready to go in, to ${v.activities[0].reportingPoint}.`, action: 'Confirm entry' }];
       if (core.isLongStay(v)) return [{ ...base, tone: '', icon: 'clock', text: `On site for ${core.elapsed(v)}.`, action: 'Open' }];
       return [];
-    });
+    }));
   });
   protected readonly chart = computed(() => {
     const series = this.store.records().onSiteSeries(12);
@@ -206,6 +241,14 @@ export class Dashboard {
   });
 
   protected waiting = (v: { activities: { status: string }[] }) => v.activities.some((a) => a.status === 'AWAITING');
+  protected signIn() {
+    this.router.navigate(['/book-in'], { queryParams: this.arriving().trim() ? { reg: this.arriving().trim().toUpperCase() } : {} });
+  }
+  protected signOut() {
+    const text = this.departing().trim();
+    const found = text ? this.onSite() : [];
+    this.router.navigate(['/book-out'], { queryParams: found.length === 1 ? { visit: found[0].id } : text ? { find: text } : {} });
+  }
   protected go(id: string) {
     this.router.navigate(['/visit', id]);
   }

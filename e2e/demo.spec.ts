@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { readSheet } from 'read-excel-file/node';
 
 const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
@@ -20,10 +21,11 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name: new RegExp(`^${name}`) }).click();
+const start = (page: Page, name: 'Sign in' | 'Sign out') => page.getByRole('group', { name: 'Vehicles' }).getByRole('link', { name }).click();
 const load = (page: Page, doing: string, name: string) => page.getByRole('group', { name: `What are they ${doing}?` }).getByRole('radio', { name }).check();
 async function vehicle(page: Page, reg: string, type: string, trailer = '') {
-  await tab(page, 'Book in');
-  await page.getByRole('textbox', { name: 'Registration' }).fill(reg);
+  await start(page, 'Sign in');
+  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill(reg);
   await page.getByLabel('I have looked at the vehicle').check();
   await page.getByRole('radio', { name: type }).check();
   if (trailer) await page.getByLabel('Trailer number').fill(trailer);
@@ -47,7 +49,8 @@ test('wrong password is refused and pages need a login', async ({ page }) => {
 });
 
 test('opens with dummy records, a yard plan and who it is for', async ({ page }) => {
-  await expect(page.getByText('This demo is only for Yusuf.')).toBeVisible();
+  await expect(page.getByText('only for Yusuf')).toHaveCount(0);
+  await expect(page.getByText('Demo product. No data in it is real')).toBeVisible();
   await page.getByRole('link', { name: /^QI23 NWH, Northwell Haulage, Sent to Rear yard/ }).click();
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
   await tab(page, 'Traffic');
@@ -58,7 +61,7 @@ test('opens with dummy records, a yard plan and who it is for', async ({ page })
   await expect(page.getByText('1 entry')).toBeVisible();
 });
 
-test('a van on a fixed route books in, enters, gets a pass and leaves', async ({ page }) => {
+test('a van on a fixed route signs in, enters, gets a pass and leaves', async ({ page }) => {
   await parcelsVan(page, 'qi20 tst');
   await expect(page.getByLabel('Reference')).toHaveValue('PARCELS');
   await expect(page.getByLabel('Trailer')).toHaveValue('VAN');
@@ -71,7 +74,7 @@ test('a van on a fixed route books in, enters, gets a pass and leaves', async ({
   await page.getByRole('button', { name: 'Printer is not working' }).click();
   await page.getByRole('button', { name: 'No, I used a manual form' }).click();
   await page.getByRole('link', { name: 'Back to visit' }).click();
-  await page.getByRole('main').getByRole('link', { name: 'Book out' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Sign out' }).click();
   await page.getByLabel('I have checked this registration').check();
   await page.getByLabel(/Collecting parcels/).check();
   await page.getByRole('radio', { name: 'No, missing' }).check();
@@ -148,7 +151,7 @@ test('an emergency stops entry until a named person gives the all clear', async 
   await expect(page.getByText(/No vehicles may enter/)).toHaveCount(0);
 });
 
-test('a job reference is checked against the daily plan, on its own and inside Book in', async ({ page }) => {
+test('a job reference is checked against the daily plan, on its own and inside Sign in', async ({ page }) => {
   await tab(page, 'Daily plan');
   const reference = page.getByLabel('Check a job reference');
   await reference.fill('45121');
@@ -160,8 +163,8 @@ test('a job reference is checked against the daily plan, on its own and inside B
   await expect(page.getByText('On the plan for Sat 26 Dec, not today.')).toBeVisible();
 
   await reference.fill('4467');
-  await page.getByRole('link', { name: 'Book in this collection' }).click();
-  await page.getByRole('textbox', { name: 'Registration' }).fill('qi25 klt');
+  await page.getByRole('link', { name: 'Sign in this collection' }).click();
+  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('qi25 klt');
   await page.getByLabel('I have looked at the vehicle').check();
   await page.getByRole('radio', { name: 'Artic' }).check();
   await page.getByLabel('Trailer number').fill('KL-31');
@@ -176,7 +179,7 @@ test('a job reference is checked against the daily plan, on its own and inside B
   await page.getByRole('button', { name: 'Use Kirkby Vale, Kirkby Vale North as the depot' }).click();
   await expect(page.getByLabel('Depot')).toHaveValue('Kirkby Vale, Kirkby Vale North');
   await page.getByLabel('Reference').fill('4466');
-  await expect(check).toContainText('Already used. QI21 KLG was booked in with this reference');
+  await expect(check).toContainText('Already used. QI21 KLG was signed in with this reference');
   await page.getByLabel('Reference').fill('777');
   await expect(check).toContainText("Not on today's plan.");
 });
@@ -220,7 +223,7 @@ test('a plan is uploaded from Excel, from CSV and from pasted rows, and nothing 
 
 test('whoever comes on duty is shown the notices, and they stay on the dashboard', async ({ page }) => {
   const board = page.getByRole('region', { name: 'Notices for whoever is on duty' });
-  for (const title of ['Book in every vehicle', 'Drivers use the gatehouse toilet', 'QI19 RVX needs authorisation', 'Fridges on before entry', 'Do not send early lorries away']) {
+  for (const title of ['Sign in every vehicle', 'Drivers use the gatehouse toilet', 'QI19 RVX needs authorisation', 'Fridges on before entry', 'Do not send early lorries away']) {
     await expect(board.getByText(title)).toBeVisible();
   }
   const shown = page.getByRole('dialog', { name: 'Notices for whoever is on duty' });
@@ -238,9 +241,9 @@ test('whoever comes on duty is shown the notices, and they stay on the dashboard
   await expect(page.getByText('Yusuf was shown the 5 notices at the start of the shift').first()).toBeVisible();
 });
 
-test('a vehicle with a notice is booked in, and held until someone is recorded as authorising it', async ({ page }) => {
-  await tab(page, 'Book in');
-  await page.getByRole('textbox', { name: 'Registration' }).fill('qi19rvx');
+test('a vehicle with a notice is signed in, and held until someone is recorded as authorising it', async ({ page }) => {
+  await start(page, 'Sign in');
+  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('qi19rvx');
   await expect(page.getByRole('alert')).toContainText('Stop. There is a notice about QI19 RVX.');
   await expect(page.getByRole('alert')).toContainText('Only the Site Manager or the Dispatch Manager can authorise it.');
   await parcelsVan(page, 'qi19 rvx');
@@ -264,7 +267,7 @@ test('a supervisor posts a notice and takes it down, and an officer cannot', asy
   await tab(page, 'Notices');
   await page.getByLabel('Heading').fill('Barrier sticks in the cold');
   await page.getByLabel('What to do').fill('Lift it by hand and tell Facilities.');
-  await page.getByLabel('Repeat it beside every collection in Book in').check();
+  await page.getByLabel('Repeat it beside every collection in Sign in').check();
   await page.getByRole('button', { name: 'Post notice' }).click();
   const posted = page.getByRole('article').filter({ hasText: 'Barrier sticks in the cold' });
   await expect(posted).toContainText('Repeated beside every collection');
@@ -278,8 +281,8 @@ test('a supervisor posts a notice and takes it down, and an officer cannot', asy
   await expect(page.getByRole('alert')).toContainText('Say who can authorise this vehicle.');
   await page.getByLabel('Who can authorise it').fill('the Site Manager');
   await page.getByRole('button', { name: 'Post notice' }).click();
-  await tab(page, 'Book in');
-  await page.getByRole('textbox', { name: 'Registration' }).fill('QI18 ZZT');
+  await start(page, 'Sign in');
+  await page.getByRole('textbox', { name: 'Registration', exact: true }).fill('QI18 ZZT');
   await expect(page.getByRole('alert')).toContainText('Only the Site Manager can authorise it.');
 
   await tab(page, 'Notices');
@@ -330,7 +333,7 @@ test('a blocked save says Not saved', async ({ page }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  const pages = { '': /, Yusuf$/, 'book-in': 'Book in', 'book-out': 'Book out', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./, feedback: /./ };
+  const pages = { '': /, Yusuf$/, 'book-in': 'Sign in a vehicle', 'book-out': 'Sign out a vehicle', yard: 'Live bays', records: 'Excel and PDF', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./, feedback: /./ };
   for (const [path, heading] of Object.entries(pages)) {
     await page.goto(`./#/${path}`);
     // Wait for the page that was asked for, so the one before it is not measured twice.
@@ -339,4 +342,151 @@ test('no page scrolls sideways on a small phone', async ({ page }) => {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over, path).toBeLessThanOrEqual(0);
   }
+});
+
+const desk = (page: Page) => page.getByRole('complementary', { name: 'Allocate a bay' });
+const bayTile = (page: Page, name: string) => page.getByRole('region', { name: 'Every bay' }).getByRole('button', { name: new RegExp(`^${name}\\b`) });
+
+test('a bay is allocated on the plan, moved and freed, and another window follows', async ({ page, context }) => {
+  await tab(page, 'Live bays');
+  const other = await context.newPage();
+  await other.addInitScript(() => sessionStorage.setItem('gatehouse-assist-session', 'SUPERVISOR'));
+  await other.addInitScript(() => sessionStorage.setItem('gatehouse-assist-notices', '1'));
+  await other.goto('./#/yard');
+  await expect(bayTile(other, 'Bay 6')).toContainText('Free');
+
+  await page.getByRole('button', { name: 'Bay 6, free' }).click();
+  await desk(page).getByRole('button', { name: /QI24 TDW/ }).click();
+  await page.getByRole('button', { name: 'Allocate Bay 6' }).click();
+  await expect(desk(page).getByRole('alert')).toContainText('Enter who gave the bay.');
+  await desk(page).getByRole('button', { name: 'Goods In' }).click();
+  await page.getByRole('button', { name: 'Allocate Bay 6' }).click();
+  await expect(bayTile(page, 'Bay 6')).toContainText('AllocatedQI24 TDW');
+  await expect(bayTile(other, 'Bay 6')).toContainText('AllocatedQI24 TDW');
+
+  await desk(page).getByRole('button', { name: 'Take the bay back' }).click();
+  await desk(page).getByLabel('Why is the bay being taken back?').fill('Changed their mind');
+  await desk(page).getByRole('button', { name: 'Take back Bay 6' }).click();
+  await expect(bayTile(page, 'Bay 6')).toContainText('Free');
+  await desk(page).getByRole('button', { name: 'Close' }).click();
+
+  // A vehicle that is in a bay drives to the next one on the plan.
+  await page.getByRole('link', { name: /^QI21 KLG, .*Sent to Bay 7/ }).click();
+  await desk(page).getByLabel('Move it to').selectOption('Bay 8');
+  await desk(page).getByRole('button', { name: 'Dispatch' }).click();
+  await desk(page).getByLabel('Why is it moving?').fill('Bay 7 shutter stuck');
+  const lorry = page.locator('.live .vehicle', { hasText: 'QI21 KLG' }).locator('.body-of');
+  const before = await lorry.getAttribute('transform');
+  await page.getByRole('button', { name: 'Move to Bay 8' }).click();
+  await page.waitForTimeout(500);
+  const during = await lorry.getAttribute('transform');
+  expect(during).not.toBe(before);
+  expect(during).not.toBe('translate(620 232) rotate(90)');
+  await expect(lorry).toHaveAttribute('transform', 'translate(620 232) rotate(90)', { timeout: 8000 });
+  await expect(bayTile(other, 'Bay 8')).toContainText('In useQI21 KLG');
+
+  await bayTile(page, 'Bay 8').click();
+  await desk(page).getByRole('button', { name: 'Free this bay' }).click();
+  await desk(page).getByRole('button', { name: 'Yardman' }).click();
+  await page.getByRole('button', { name: 'Move to Holding area' }).click();
+  await expect(bayTile(page, 'Bay 8')).toContainText('Free');
+  await expect(bayTile(page, 'Holding area')).toContainText('QI21 KLG');
+  await other.close();
+});
+
+test('two vehicles for one bay are stopped, and flagged if a person decides to share', async ({ page }) => {
+  await tab(page, 'Live bays');
+  await desk(page).getByRole('button', { name: /QI24 TDW/ }).click();
+  await desk(page).getByLabel('Send it to').selectOption('Bay 3');
+  await expect(desk(page).getByRole('alert')).toContainText('Bay 3 is in use by QI74 HVF.');
+  await desk(page).getByRole('button', { name: 'Goods In' }).click();
+  await page.getByRole('button', { name: 'Allocate Bay 3' }).click();
+  await expect(desk(page)).toContainText('Choose another bay, or say why both are going to it.');
+  await desk(page).getByLabel('Why are both going there?').fill('First one leaves in five minutes');
+  await page.getByRole('button', { name: 'Allocate Bay 3' }).click();
+  await expect(bayTile(page, 'Bay 3')).toContainText('Two vehicles');
+  await tab(page, 'Dashboard');
+  await expect(page.getByText('Bay 3 has been given to QI74 HVF and QI24 TDW.')).toBeVisible();
+});
+
+test('the dashboard starts a sign in with the plate and finds a vehicle that is leaving', async ({ page }) => {
+  await page.getByLabel('Registration arriving').fill('qi20 dsh');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Registration', exact: true })).toHaveValue('QI20 DSH');
+  await tab(page, 'Dashboard');
+  await page.getByLabel('Registration leaving').fill('qi74');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('I have checked this registration')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Harrow Vale Foods');
+});
+
+test('instructions pass to the next officer at login and stay until done', async ({ page }) => {
+  await tab(page, 'Handover');
+  await page.getByLabel('What should they do?').fill('Ring Dispatch at 20:30');
+  await page.getByLabel('Is it about a vehicle?').selectOption({ label: 'QI21 KLG, Kestrel Lane Logistics' });
+  await page.getByLabel('Important').check();
+  await page.getByRole('button', { name: 'Add instruction' }).click();
+  await page.getByLabel('Who is taking over').fill('Night officer');
+  await page.getByRole('button', { name: 'Hand over' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByLabel('Username').fill('Yusuf');
+  await page.getByLabel('Password').fill('123');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Ring Dispatch at 20:30');
+  await page.getByRole('button', { name: 'Got it' }).click();
+  const left = page.getByRole('region', { name: 'Left for you by the last shift' });
+  await expect(left).toContainText('Ring Dispatch at 20:30');
+  await left.getByRole('button', { name: 'Mark done: Ring Dispatch at 20:30' }).click();
+  await expect(left).not.toContainText('Ring Dispatch at 20:30');
+});
+
+test('quick tips open on any screen at the right topic', async ({ page }) => {
+  await start(page, 'Sign out');
+  await page.getByRole('button', { name: 'Quick tips' }).click();
+  const tips = page.getByRole('dialog', { name: 'Quick tips' });
+  await expect(tips).toContainText('See the stamp before they go');
+  await tips.getByRole('button', { name: 'Emergency' }).click();
+  await expect(tips).toContainText('Quiet is not all clear');
+  await tips.getByRole('button', { name: 'Close' }).click();
+  await tab(page, 'Rulebook');
+  await page.getByLabel('Search').fill('printer down');
+  await expect(page.getByRole('region', { name: 'Quick tips' })).toContainText('The booking is still saved.');
+});
+
+test('a linked Excel file is written again after each change, and a day exports to Excel and PDF', async ({ page }) => {
+  // The save window belongs to the computer, so the test hands back a file in the browser's own private folder.
+  await page.evaluate(() => {
+    (window as any).showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('register.xlsx', { create: true });
+  });
+  const cells = async () => {
+    const bytes = await page.evaluate(async () => {
+      const f = await (await (await navigator.storage.getDirectory()).getFileHandle('register.xlsx')).getFile();
+      return [...new Uint8Array(await f.arrayBuffer())];
+    });
+    return readSheet(Buffer.from(bytes));
+  };
+  await tab(page, 'Excel and PDF');
+  await page.getByRole('button', { name: 'Choose where to save it' }).click();
+  await expect(page.getByText(/Last saved/)).toBeVisible();
+  const first = await cells();
+  expect(first[0]).toEqual(['Date', 'Haulier', 'Reference', 'Depot', 'Registration', 'Trailer number', 'Time in', 'Time out', 'Collecting or delivering']);
+  expect(first).toHaveLength(47);
+  expect(first[1][0]).toBeInstanceOf(Date);
+
+  await tab(page, 'Live bays');
+  await parcelsVan(page, 'qi20 xls');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Save booking' }).click();
+  await expect.poll(async () => (await cells()).flat().includes('QI20 XLS'), { timeout: 8000 }).toBe(true);
+
+  await tab(page, 'Excel and PDF');
+  for (const [button, ending, magic] of [['Excel', 'xlsx', 'PK'], ['PDF', 'pdf', '%PDF']]) {
+    const file = page.waitForEvent('download');
+    await page.getByRole('button', { name: button, exact: true }).click();
+    const got = await file;
+    expect(got.suggestedFilename()).toBe(`gatehouse-2026-12-27.${ending}`);
+    expect(readFileSync(await got.path()).toString('latin1').startsWith(magic)).toBe(true);
+  }
+  await page.getByLabel('View as').selectOption('OFFICER');
+  await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeDisabled();
 });

@@ -51,6 +51,9 @@ let nextId = 0;
             <datalist [id]="id + 'places'">@for (p of store.site.places; track p.name) { <option [value]="p.name"></option> }</datalist>
           </div>
           @if (planned()) { <app-plan-check [reference]="draft().reference" [company]="company()" [ignoreVisit]="visitId()" [depot]="draft().depot" (fill)="edit('depot', $event)" /> }
+          @for (u of taken(); track u.visit.id) {
+            <p class="note stop" role="alert"><b>{{ draft().reportingPoint }} is {{ u.state === 'IN_USE' ? 'in use by' : 'allocated to' }} {{ u.visit.registration }}.</b> Check before you send a second vehicle there.</p>
+          }
           @if (advice()) {
             <fieldset class="note stack tight">
               <legend class="strong" style="float: left; width: 100%">Advice you were given</legend>
@@ -130,6 +133,8 @@ export class EntryEditor {
   readonly evaluation = computed(() =>
     this.store.core.evaluate({ company: this.company(), vehicle: this.vehicle(), purpose: this.purpose(), goods: this.goods(), trailer: this.trailer().trim() }),
   );
+  /** Vehicles that already have the bay typed here. */
+  protected readonly taken = computed(() => this.store.records().bayTaken(this.draft().reportingPoint, this.visitId()));
   protected readonly missing = computed(() => missingItems(this.evaluation(), this.draft(), this.shared()));
   protected readonly advice = computed(() => needsAdvice(this.evaluation(), this.shared()));
   protected readonly changed = computed(() => changedFields(this.evaluation(), this.draft(), this.shared()).map((f) => FIELD_LABELS[f].toLowerCase()));
