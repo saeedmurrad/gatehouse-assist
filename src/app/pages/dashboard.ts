@@ -4,10 +4,11 @@ import { listed, ukDay, ukTime, ukWeekday } from '../../core/text';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { NoticeList } from '../ui/notices';
 import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [RouterLink, Icon, YardMap, FORMAT],
+  imports: [RouterLink, Icon, NoticeList, YardMap, FORMAT],
   template: `
     <div class="stack">
       <header class="pagehead">
@@ -59,6 +60,12 @@ import { YardMap } from '../ui/yard-map';
               </div>
             </section>
           </div>
+          @if (notices().length) {
+            <section class="panel board" aria-labelledby="duty-notices">
+              <div class="phead"><h2 id="duty-notices">Notices for whoever is on duty</h2><a class="act" routerLink="/notices">All notices<app-icon name="chevron-right" [size]="16" /></a></div>
+              <app-notice-list [notices]="notices()" [columns]="true" />
+            </section>
+          }
         </div>
         <div class="stack">
           <section class="panel">
@@ -161,6 +168,7 @@ export class Dashboard {
   protected readonly open = computed(() => this.store.records().openVisits());
   protected readonly summary = computed(() => this.store.records().summary());
   protected readonly feed = computed(() => this.store.records().feed(6));
+  protected readonly notices = computed(() => this.store.records().notices());
   protected readonly plan = computed(() => this.store.records().planSummary(ukDay(this.store.clock())));
   protected readonly overdue = computed(() => listed(this.plan().overdue.map((l) => `${l.reference} (${l.haulier}, due ${l.collect})`)));
   protected readonly turnaround = computed(() => this.store.records().turnaround().slice(0, 7));

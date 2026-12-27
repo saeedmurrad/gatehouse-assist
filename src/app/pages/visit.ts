@@ -20,13 +20,23 @@ import { YardMap } from '../ui/yard-map';
           <div class="row"><h1 class="plate lg">{{ v.registration }}</h1><div><p class="strong" style="font-size: 18px; margin: 0; color: var(--text)">{{ v.company }}</p><p style="margin: 0">{{ v.vehicle | words }}{{ v.trailer ? ', trailer ' + v.trailer : '' }}</p></div></div>
           <div class="row no-print">
             @if (v.status === 'AT_GATE') {
-              <button type="button" class="btn primary lg" [disabled]="!canEnter() || blocked()" (click)="act(enter, 'Entry confirmed')"><app-icon name="check" />Confirm vehicle entered</button>
+              <button type="button" class="btn primary lg" [disabled]="!canEnter() || blocked() || needsAuthority()" (click)="act(enter, 'Entry confirmed')"><app-icon name="check" />Confirm vehicle entered</button>
               <button type="button" class="btn danger lg" (click)="panel.set('cancel')">Cancel visit</button>
             }
             @if (v.status === 'ON_SITE') { <a class="btn primary lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Book out</a> }
           </div>
         </header>
         @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
+        @if (v.status === 'AT_GATE' && needsAuthority()) {
+          <form class="note stop stack tight" (ngSubmit)="authorise()">
+            <p><b>Keep {{ v.registration }} at the gate. It is not authorised to enter.</b> Only {{ restriction()!.authorisers }} can authorise it. Call them, then record who said yes.</p>
+            <div class="row" style="align-items: flex-end">
+              <label class="field" style="flex: 1 1 260px; max-width: 420px"><span>Who authorised it?</span><input name="authorised" autocomplete="off" [ngModel]="authorisedBy()" (ngModelChange)="authorisedBy.set($event)" /></label>
+              <button class="btn dark">Record authorisation</button>
+            </div>
+            <p class="small">If nobody authorises it, cancel the visit. The arrival stays on record.</p>
+          </form>
+        }
         @if (v.status === 'AT_GATE' && blocked()) { <p class="note stop"><b>Entry is stopped.</b> An emergency is open, so no vehicle may go in.</p> }
         @else if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first entry still needs confirming.</p> }
 
@@ -41,6 +51,7 @@ import { YardMap } from '../ui/yard-map';
               <div><dt>Status</dt><dd><span [class]="v.status | tone">{{ v.status | words }}</span></dd></div>
               <div><dt>Time here</dt><dd>{{ store.records().elapsed(v) || 'None' }}</dd></div>
               <div><dt>Booked in by</dt><dd>{{ v.createdBy }}</dd></div>
+              @if (v.authorisedBy) { <div><dt>Entry authorised by</dt><dd>{{ v.authorisedBy }}</dd></div> }
             </dl>
           </div>
           @if (isOpen()) { <div class="mapwrap fit"><app-yard-map [visits]="openVisits()" [focus]="v.id" [still]="true" [plain]="true" /></div> }
@@ -123,6 +134,10 @@ export class VisitPage {
   protected readonly isOpen = computed(() => ['AT_GATE', 'ON_SITE'].includes(this.visit()?.status ?? ''));
   protected readonly canEnter = computed(() => this.visit()?.activities[0]?.status === 'BOOKED');
   protected readonly blocked = computed(() => !!this.store.records().activeIncident());
+  protected readonly restriction = computed(() => this.store.records().restriction(this.visit()?.registration ?? ''));
+  /** True while a notice says this vehicle needs authorisation and nobody is recorded as giving it. */
+  protected readonly needsAuthority = computed(() => !!this.restriction() && !this.visit()?.authorisedBy);
+  protected readonly authorisedBy = signal('');
   protected readonly openVisits = computed(() => this.store.records().openVisits());
   /** True while the route has to come from the team that is reached by radio. */
   protected needsCall = (a: Activity) =>
@@ -136,6 +151,9 @@ export class VisitPage {
   private requestId = '';
 
   protected readonly enter = (c: Gatehouse) => c.confirmEntry(this.id(), this.visit()!.rowVersion);
+  protected authorise() {
+    this.act((c) => c.authoriseEntry(this.id(), this.visit()!.rowVersion, this.authorisedBy()), 'Authorisation recorded');
+  }
 
   protected act(work: (c: Gatehouse) => unknown, done: string) {
     const r = this.store.run(work);

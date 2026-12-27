@@ -3,6 +3,7 @@ import { SAMPLE_SITE } from '../src/content/sample-site';
 import { evaluate } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
+import { bayGuide } from '../src/core/guide';
 import { placeFor } from '../src/core/places';
 import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
@@ -374,5 +375,91 @@ describe('daily plan', () => {
     expect(app.planDays()).toEqual(['2026-12-27', '2026-12-26']);
     expect(app.planSummary('2026-12-27')).toMatchObject({ loads: 12, collected: 1, here: 2, due: 9 });
     expect(app.plans('2026-12-26').flatMap((p) => p.loads).find((l) => l.reference === 'KL/26/4')!.drops).toHaveLength(4);
+  });
+});
+
+describe('notices', () => {
+  const restricted = { title: 'QI19 RVX needs authorisation', text: 'Keep it at the gate.', registration: 'qi19 rvx', authorisers: 'the Site Manager' };
+
+  it('only a supervisor posts or takes down a notice, and both are recorded', () => {
+    role = 'OFFICER';
+    expect(code(() => app.postNotice({ title: 'Fridges on', text: 'Ask at the gate.' }))).toBe('FORBIDDEN');
+    role = 'SUPERVISOR';
+    expect(code(() => app.postNotice({ title: ' ', text: 'Ask at the gate.' }))).toBe('INVALID');
+    const n = app.postNotice({ title: 'Fridges on', text: 'Ask at the gate.', collections: true });
+    expect(n).toMatchObject({ collections: true, registration: '', icon: 'pin', postedBy: 'Test' });
+    role = 'OFFICER';
+    expect(code(() => app.removeNotice(n.id))).toBe('FORBIDDEN');
+    role = 'SUPERVISOR';
+    app.removeNotice(n.id);
+    expect(app.notices()).toEqual([]);
+    expect(app.audit().map((a) => a.summary)).toEqual(['Notice taken down: Fridges on', 'Notice posted: Fridges on']);
+  });
+  it('a vehicle notice needs someone who can authorise it, and one notice per vehicle', () => {
+    expect(code(() => app.postNotice({ ...restricted, authorisers: '' }))).toBe('INVALID');
+    expect(app.postNotice(restricted)).toMatchObject({ registration: 'QI19 RVX', icon: 'shield-alert' });
+    expect(code(() => app.postNotice({ ...restricted, registration: 'QI19RVX' }))).toBe('INVALID');
+    expect(app.restriction('qi19  rvx')?.authorisers).toBe('the Site Manager');
+    expect(app.restriction('QI19 RVA')).toBeUndefined();
+    expect(app.restriction('')).toBeUndefined();
+  });
+  it('a restricted vehicle is booked in but cannot be sent in until a person is recorded as authorising it', () => {
+    app.postNotice(restricted);
+    role = 'OFFICER';
+    let v = app.createVisit(van({ registration: 'QI19 RVX' }));
+    expect(v).toMatchObject({ status: 'AT_GATE', authorisedBy: '' });
+    expect(() => app.confirmEntry(v.id, v.rowVersion)).toThrow('QI19 RVX must not enter without authorisation from the Site Manager.');
+    expect(code(() => app.authoriseEntry(v.id, v.rowVersion, '  '))).toBe('INVALID');
+    v = app.authoriseEntry(v.id, v.rowVersion, 'Site Manager, by phone');
+    expect(app.confirmEntry(v.id, v.rowVersion).status).toBe('ON_SITE');
+    role = 'SUPERVISOR';
+    expect(app.audit().map((e) => e.summary)).toContain('Entry for QI19 RVX authorised by Site Manager, by phone, as told to Test');
+  });
+  it('authorisation given at the gate is kept with the arrival, and other vehicles are not asked', () => {
+    app.postNotice(restricted);
+    const v = app.createVisit(van({ registration: 'QI19 RVX', authorisedBy: 'Dispatch Manager' }));
+    expect(v.authorisedBy).toBe('Dispatch Manager');
+    expect(app.audit().map((e) => e.summary)).toContain('Arrival recorded for QI19 RVX. Entry authorised by Dispatch Manager');
+    expect(app.confirmEntry(v.id, v.rowVersion).status).toBe('ON_SITE');
+    const other = app.createVisit(van({ registration: 'QI20 ABC', authorisedBy: 'Nobody asked' }));
+    expect(other.authorisedBy).toBe('');
+    expect(app.confirmEntry(other.id, other.rowVersion).status).toBe('ON_SITE');
+  });
+  it('the sample notices seed, and showing them to the officer coming on duty is recorded', () => {
+    seed(SAMPLE_SITE, storage, new Date('2026-12-27T13:40:00Z'));
+    app = open();
+    expect(app.notices().map((n) => n.title)).toEqual(SAMPLE_SITE.dutyNotices.map((n) => n.title));
+    expect(app.notices().filter((n) => n.collections)).toHaveLength(2);
+    expect(app.restriction('QI19 RVX')?.authorisers).toBe('the Site Manager or the Dispatch Manager');
+    app.noticesShown();
+    expect(app.audit()[0].summary).toBe('Test was shown the 5 notices at the start of the shift');
+  });
+});
+
+describe('bay guide', () => {
+  const guide = bayGuide(SAMPLE_SITE);
+  const line = (id: string) => guide.find((r) => r.ruleId === id)!;
+
+  it('has one line for every rule, so it cannot disagree with Book in', () => {
+    expect(guide.map((r) => r.ruleId)).toEqual(SAMPLE_SITE.rules.map((r) => r.id));
+    for (const r of guide.filter((x) => x.kind === 'BAY' && !x.who)) {
+      const rule = SAMPLE_SITE.rules.find((x) => x.id === r.ruleId)!;
+      const e = ev('Any Haulier', 'ARTIC', rule.match.purpose as Purpose, rule.match.goods!, 'T1');
+      expect(e.fields.reportingPoint.value, r.ruleId).toBe(r.sendTo);
+    }
+  });
+  it('names the bay where the rule is settled, and finds it on the yard plan', () => {
+    expect(line('S03')).toMatchObject({ kind: 'BAY', purpose: 'DELIVERING', sendTo: 'Bay 3, chilled store', place: 'Bay 3', who: '' });
+    expect(line('S08')).toMatchObject({ kind: 'BAY', sendTo: 'Parcel Desk, beside Bay 9', place: 'Parcel Desk', who: 'Vans, Bramble Couriers only' });
+  });
+  it('says who to call when a person names the place each time, with the fallback after unanswered calls', () => {
+    expect(line('S01')).toMatchObject({ kind: 'CALL', sendTo: 'Dispatch', place: '' });
+    expect(line('S13')).toMatchObject({ kind: 'CALL', sendTo: 'the Yardman', place: 'Rear yard' });
+    expect(line('S01').note).toBe('Dispatch names the bay each time. Keep the driver at the gatehouse until they answer.');
+    expect(line('S13').note).toBe('Hold the driver at the gatehouse and radio first. If 3 calls go unanswered, the fallback is Rear yard.');
+  });
+  it('never guesses a bay that is not settled', () => {
+    expect(line('S04')).toMatchObject({ kind: 'OPEN', sendTo: 'Goods In', place: '' });
+    expect(line('S02').note).toBe('Not settled yet. Ask each time and enter what they say. Bay 1 and Bay 2 have both been mentioned.');
   });
 });

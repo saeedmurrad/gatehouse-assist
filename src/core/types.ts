@@ -107,7 +107,9 @@ export interface SiteContent {
   questions: Question[];
   siteName: string;
   guide: GuideSection[];
-  notices: { earlyArrival: string; stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
+  /** The notices the demo starts with. */
+  dutyNotices: NoticeDraft[];
+  notices: { stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
   demo: DemoVisit[];
   plans: SamplePlan[];
   /** Minutes before the planned collection time at which an arrival counts as early. */
@@ -181,6 +183,8 @@ export interface Visit {
   departedAt: string | null;
   status: VisitStatus;
   createdBy: string;
+  /** Who authorised entry, when a notice says this vehicle needs authorisation. Empty otherwise, or until someone does. */
+  authorisedBy: string;
   rowVersion: number;
 }
 export interface Activity extends Draft {
@@ -319,8 +323,42 @@ export interface AuditEvent {
   before: unknown;
   after: unknown;
 }
+/** A short reminder for whoever is on duty, as pinned up in a gatehouse. A supervisor posts and removes them. */
+export interface NoticeDraft {
+  title: string;
+  text: string;
+  icon?: string;
+  /** Book in repeats the notice beside every collection. */
+  collections?: boolean;
+  /** Set when the notice is about one vehicle that must not enter without authorisation. */
+  registration?: string;
+  /** Who may authorise that vehicle, by role. */
+  authorisers?: string;
+}
+export interface Notice extends Required<NoticeDraft> {
+  id: string;
+  registrationKey: string;
+  postedBy: string;
+  postedAt: string;
+}
+/** One line of the bay guide: where a kind of load reports, as the rules have it. */
+export interface BayGuideRow {
+  ruleId: string;
+  title: string;
+  icon: string;
+  purpose: Purpose | null;
+  /** Who the line is for when it is not everyone: a vehicle type, named companies, or both. */
+  who: string;
+  /** BAY: goes straight there. CALL: a person names the place each time. OPEN: not settled. */
+  kind: 'BAY' | 'CALL' | 'OPEN';
+  /** The reporting point for BAY, otherwise who to ask. */
+  sendTo: string;
+  /** The name of the place on the yard plan, when there is one. */
+  place: string;
+  note: string;
+}
 export interface State {
-  schema: 4;
+  schema: 5;
   seq: number;
   visits: Visit[];
   activities: Activity[];
@@ -331,6 +369,7 @@ export interface State {
   handovers: Handover[];
   plans: Plan[];
   planLoads: PlanLoad[];
+  notices: Notice[];
   audit: AuditEvent[];
   requests: Record<string, string>;
   answers: Record<string, string>;

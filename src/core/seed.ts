@@ -10,7 +10,8 @@ export function seed(content: SiteContent, storage: Storage, at: Date): void {
   // Build in memory and write once at the end, so a failed seed leaves nothing half done.
   const scratch: Storage = { read: () => memory, write: (s) => void (memory = s) };
   const officer = { id: 'seed', name: 'Demo Officer', role: 'OFFICER' as const };
-  const app = new Gatehouse(content, scratch, () => officer, () => new Date(clock).toISOString());
+  let actor: { id: string; name: string; role: 'OFFICER' | 'SUPERVISOR' } = officer;
+  const app = new Gatehouse(content, scratch, () => actor, () => new Date(clock).toISOString());
   const setClock = (minutesAgo: number) => (clock = at.getTime() - minutesAgo * 60000);
 
   [...content.demo].sort((a, b) => b.minutesAgo - a.minutesAgo).forEach((d, i) => {
@@ -32,6 +33,11 @@ export function seed(content: SiteContent, storage: Storage, at: Date): void {
       app.checkout(v.id, v.rowVersion, true, v.activities.map((a) => ({ activityId: a.id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' })));
     }
   });
+  // The notices were pinned up by a supervisor the afternoon before.
+  setClock(22 * 60);
+  actor = { id: 'seed-supervisor', name: 'Demo Supervisor', role: 'SUPERVISOR' };
+  for (const notice of content.dutyNotices) app.postNotice(notice);
+  actor = officer;
   // Plans go through the same sheet reader as an upload, so the demo shows what a real file would produce.
   setClock(330);
   for (const plan of content.plans) {

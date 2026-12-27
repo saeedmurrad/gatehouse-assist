@@ -4,10 +4,11 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { Store } from './store';
 import { FORMAT } from './ui/format';
 import { Icon } from './ui/icon';
+import { ShiftNotices } from './ui/notices';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, Icon, FORMAT],
+  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, Icon, ShiftNotices, FORMAT],
   template: `
     <div class="app" [class.out]="!store.signedIn()">
       @if (store.signedIn()) {
@@ -45,6 +46,7 @@ import { Icon } from './ui/icon';
         </main>
       </div>
     </div>
+    @if (store.signedIn() && !store.noticesShown() && hasNotices()) { <app-shift-notices /> }
     <div role="status" aria-live="polite">@if (store.toast()) { <div class="toast">{{ store.toast() }}</div> }</div>
   `,
 })
@@ -55,13 +57,16 @@ export class App {
   protected readonly menu = signal(false);
   protected readonly incident = computed(() => this.store.records().activeIncident());
   protected readonly waiting = computed(() => this.store.records().summary().awaiting);
+  protected readonly hasNotices = computed(() => this.store.records().notices().length > 0);
   protected readonly links = computed(() => [
     { path: '/', icon: 'map', label: 'Dashboard' },
     { path: '/book-in', icon: 'log-in', label: 'Book in' },
     { path: '/book-out', icon: 'log-out', label: 'Book out' },
     { path: '/plan', icon: 'clipboard-list', label: 'Daily plan' },
+    { path: '/bays', icon: 'signpost', label: 'Bay guide' },
     { path: '/traffic', icon: 'table-2', label: 'Traffic' },
     { path: '/rulebook', icon: 'book-open', label: 'Rulebook' },
+    { path: '/notices', icon: 'bell', label: 'Notices' },
     { path: '/shift', icon: 'clipboard-check', label: 'Shift' },
     ...(this.store.role() === 'SUPERVISOR' ? [{ path: '/audit', icon: 'history', label: 'Audit' }] : []),
     { path: '/feedback', icon: 'message-square', label: 'Feedback' },

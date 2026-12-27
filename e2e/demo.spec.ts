@@ -12,6 +12,9 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('123');
   await page.getByRole('button', { name: 'Log in' }).click();
+  // Whoever logs in is shown the notices first.
+  await expect(page.getByRole('dialog', { name: 'Notices for whoever is on duty' })).toBeVisible();
+  await page.getByRole('button', { name: 'Got it' }).click();
   await expect(page.getByRole('heading', { name: /, Yusuf$/ })).toBeVisible();
 });
 test.afterEach(() => expect(errors).toEqual([]));
@@ -169,6 +172,7 @@ test('a job reference is checked against the daily plan, on its own and inside B
   const check = page.getByRole('status').filter({ hasText: 'plan' });
   await expect(check).toContainText("On today's plan. Kestrel Lane Logistics, collect 15:00, 26 pallets, 2 drops: Kirkby Vale and Kirkby Vale North.");
   await expect(check).toContainText('Do not send the lorry away. Call Dispatch first.');
+  await expect(page.getByText('Fridges on before entry')).toBeVisible();
   await page.getByRole('button', { name: 'Use Kirkby Vale, Kirkby Vale North as the depot' }).click();
   await expect(page.getByLabel('Depot')).toHaveValue('Kirkby Vale, Kirkby Vale North');
   await page.getByLabel('Reference').fill('4466');
@@ -214,6 +218,98 @@ test('a plan is uploaded from Excel, from CSV and from pasted rows, and nothing 
   await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
 });
 
+test('whoever comes on duty is shown the notices, and they stay on the dashboard', async ({ page }) => {
+  const board = page.getByRole('region', { name: 'Notices for whoever is on duty' });
+  for (const title of ['Book in every vehicle', 'Drivers use the gatehouse toilet', 'QI19 RVX needs authorisation', 'Fridges on before entry', 'Do not send early lorries away']) {
+    await expect(board.getByText(title)).toBeVisible();
+  }
+  const shown = page.getByRole('dialog', { name: 'Notices for whoever is on duty' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /, Yusuf$/ })).toBeVisible();
+  await expect(shown).toHaveCount(0);
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByLabel('Username').fill('Yusuf');
+  await page.getByLabel('Password').fill('123');
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(shown).toContainText('5 quick reminders');
+  await page.keyboard.press('Escape');
+  await expect(shown).toHaveCount(0);
+  await tab(page, 'Audit');
+  await expect(page.getByText('Yusuf was shown the 5 notices at the start of the shift').first()).toBeVisible();
+});
+
+test('a vehicle with a notice is booked in, and held until someone is recorded as authorising it', async ({ page }) => {
+  await tab(page, 'Book in');
+  await page.getByRole('textbox', { name: 'Registration' }).fill('qi19rvx');
+  await expect(page.getByRole('alert')).toContainText('Stop. There is a notice about QI19 RVX.');
+  await expect(page.getByRole('alert')).toContainText('Only the Site Manager or the Dispatch Manager can authorise it.');
+  await parcelsVan(page, 'qi19 rvx');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Not authorised yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save booking' }).click();
+  await expect(page).toHaveURL(/visit\//);
+  const enter = page.getByRole('button', { name: 'Confirm vehicle entered' });
+  await expect(enter).toBeDisabled();
+  await expect(page.getByText('Keep QI19 RVX at the gate. It is not authorised to enter.')).toBeVisible();
+  await page.getByRole('button', { name: 'Record authorisation' }).click();
+  await expect(page.getByRole('alert')).toContainText('Enter who authorised the vehicle.');
+  await page.getByLabel('Who authorised it?').fill('Site Manager, by phone');
+  await page.getByRole('button', { name: 'Record authorisation' }).click();
+  await expect(page.getByText('Entry for QI19 RVX authorised by Site Manager, by phone, as told to Yusuf')).toBeVisible();
+  await enter.click();
+  await expect(page.getByText('On site', { exact: true })).toBeVisible();
+});
+
+test('a supervisor posts a notice and takes it down, and an officer cannot', async ({ page }) => {
+  await tab(page, 'Notices');
+  await page.getByLabel('Heading').fill('Barrier sticks in the cold');
+  await page.getByLabel('What to do').fill('Lift it by hand and tell Facilities.');
+  await page.getByLabel('Repeat it beside every collection in Book in').check();
+  await page.getByRole('button', { name: 'Post notice' }).click();
+  const posted = page.getByRole('article').filter({ hasText: 'Barrier sticks in the cold' });
+  await expect(posted).toContainText('Repeated beside every collection');
+  await expect(posted).toContainText('Posted by Yusuf');
+
+  await page.getByLabel('It is about one vehicle').check();
+  await page.getByLabel('Heading').fill('QI18 ZZT needs authorisation');
+  await page.getByLabel('What to do').fill('Keep it at the gate.');
+  await page.getByLabel('Registration').fill('qi18 zzt');
+  await page.getByRole('button', { name: 'Post notice' }).click();
+  await expect(page.getByRole('alert')).toContainText('Say who can authorise this vehicle.');
+  await page.getByLabel('Who can authorise it').fill('the Site Manager');
+  await page.getByRole('button', { name: 'Post notice' }).click();
+  await tab(page, 'Book in');
+  await page.getByRole('textbox', { name: 'Registration' }).fill('QI18 ZZT');
+  await expect(page.getByRole('alert')).toContainText('Only the Site Manager can authorise it.');
+
+  await tab(page, 'Notices');
+  await page.getByLabel('View as').selectOption('OFFICER');
+  await expect(page.getByRole('button', { name: 'Post notice' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Take down' })).toHaveCount(0);
+  await page.getByLabel('View as').selectOption('SUPERVISOR');
+  page.on('dialog', (d) => d.accept());
+  await posted.getByRole('button', { name: 'Take down' }).click();
+  await expect(posted).toHaveCount(0);
+});
+
+test('the bay guide says where each load reports and never guesses', async ({ page }) => {
+  await tab(page, 'Bay guide');
+  await expect(page.getByRole('button', { name: /^Chilled delivery/ })).toContainText('Bay 3');
+  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 3, chilled store');
+  await page.getByRole('button', { name: /^Green pallet collection/ }).click();
+  const where = page.getByRole('complementary', { name: 'On the yard plan' });
+  await expect(where).toContainText('Keep the driver here and ask the Yardman');
+  await expect(where).toContainText('The dotted line is the fallback only. Use it after 3 unanswered calls, never before.');
+  await page.getByRole('button', { name: /^Garden plant delivery/ }).click();
+  await expect(where).toContainText('Not settled. Ask Goods In');
+  await page.getByLabel('What is on the lorry?').fill('parcel');
+  await expect(page.getByRole('button', { name: /Couriers/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Collecting', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Couriers/ })).toHaveCount(1);
+  await page.getByLabel('What is on the lorry?').fill('zzz');
+  await expect(page.getByText('Nothing in the guide matches.')).toBeVisible();
+});
+
 test('an officer cannot export or see the audit trail', async ({ page }) => {
   await tab(page, 'Traffic');
   const file = page.waitForEvent('download');
@@ -234,9 +330,12 @@ test('a blocked save says Not saved', async ({ page }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ['', 'book-in', 'book-out', 'plan', 'traffic', 'rulebook', 'shift', 'emergency', 'audit', 'feedback']) {
+  const pages = { '': /, Yusuf$/, 'book-in': 'Book in', 'book-out': 'Book out', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./, feedback: /./ };
+  for (const [path, heading] of Object.entries(pages)) {
     await page.goto(`./#/${path}`);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // Wait for the page that was asked for, so the one before it is not measured twice.
+    await expect(page).toHaveURL(new RegExp(`#/${path}$`));
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over, path).toBeLessThanOrEqual(0);
   }

@@ -4,6 +4,7 @@ import { FIELD_LABELS, changedFields, missingItems, needsAdvice } from '../../co
 import { Draft, FIELD_NAMES, FieldKind, FieldName, VehicleType } from '../../core/types';
 import { Store } from '../store';
 import { Icon } from './icon';
+import { NoticeList } from './notices';
 import { PlanCheck } from './plan-check';
 import { YardMap } from './yard-map';
 
@@ -12,7 +13,7 @@ let nextId = 0;
 /** One collection or delivery: suggested values on the left, what to say and where to send on the right. */
 @Component({
   selector: 'app-entry-editor',
-  imports: [FormsModule, Icon, PlanCheck, YardMap],
+  imports: [FormsModule, Icon, NoticeList, PlanCheck, YardMap],
   template: `
     @let e = evaluation();
     <div class="split">
@@ -91,7 +92,9 @@ let nextId = 0;
           }
           @for (n of e.notes; track n) { <p class="note">{{ n }}</p> }
           @for (w of e.warnings; track w) { <p class="note wait">{{ w }}</p> }
-          @if (draft().purpose === 'COLLECTING' && draft().goods === 'STANDARD') { <p class="note">{{ store.site.notices.earlyArrival }}</p> }
+          @if (draft().purpose === 'COLLECTING' && reminders().length) {
+            <div class="stack tight"><p class="small muted">Notices for collections</p><app-notice-list [notices]="reminders()" /></div>
+          }
         </div>
       </aside>
     </div>
@@ -116,6 +119,7 @@ export class EntryEditor {
   protected readonly open = computed(() => this.store.records().openVisits());
 
   /** Standard collections come with a job number, which is what the daily plan lists. */
+  protected readonly reminders = computed(() => this.store.records().notices().filter((n) => n.collections));
   protected readonly planned = computed(() => this.draft().purpose === 'COLLECTING' && this.draft().goods === 'STANDARD');
   private readonly shared = computed(() => this.sharedTrailer() !== null);
   protected readonly fields = computed(() => FIELD_NAMES.filter((f) => f !== 'trailer' || !this.shared()));

@@ -2,7 +2,7 @@ import { evaluate, missingItems } from './engine';
 import { referenceKey } from './plan';
 import { csvCell, elapsed, minutesBetween, nameKey, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
 import {
-  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
+  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Notice, NoticeDraft, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
   Purpose, SiteContent, StampState, State, TrafficRow,
   VehicleType, Visit, VisitView,
 } from './types';
@@ -25,6 +25,8 @@ export interface NewVisit {
   vehicle: VehicleType;
   company: string;
   duplicateReason?: string;
+  /** Who authorised entry, when a notice restricts this vehicle. May be left empty and recorded later. */
+  authorisedBy?: string;
   drafts: Draft[];
 }
 export interface CheckoutLine {
@@ -54,7 +56,11 @@ export interface TrafficFilter {
   to?: string;
 }
 
-const emptyState = (): State => ({ schema: 4, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], plans: [], planLoads: [], audit: [], requests: {}, answers: {} });
+const restrictionIn = (s: State, registration: string) => {
+  const key = registrationKey(registration);
+  return key ? s.notices.find((n) => n.registrationKey === key) : undefined;
+};
+const emptyState = (): State => ({ schema: 5, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], plans: [], planLoads: [], notices: [], audit: [], requests: {}, answers: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -183,6 +189,13 @@ export class Gatehouse {
   }
   /* ---------- Daily collection plans ---------- */
   /** Days that have a plan, newest first. */
+  notices(): Notice[] {
+    return this.state.notices;
+  }
+  /** The notice that says this vehicle must not enter without authorisation, if there is one. */
+  restriction(registration: string): Notice | undefined {
+    return restrictionIn(this.state, registration);
+  }
   planDays(): string[] {
     return [...new Set(this.state.plans.map((p) => p.day))].sort().reverse();
   }
@@ -279,14 +292,15 @@ export class Gatehouse {
       if (duplicate && !req.duplicateReason?.trim()) {
         throw new GatehouseError('DUPLICATE_OPEN', 'This registration already has an open visit.', duplicate.id);
       }
+      const restricted = restrictionIn(s, req.registration);
       const visit: Visit = {
         id: this.id(s, 'V'), registration: tidy(req.registration).toUpperCase(), registrationKey: registrationKey(req.registration), vehicle: req.vehicle,
         company: tidy(req.company), trailer: tidy(req.drafts[0].trailer), arrivedAt: this.now(), enteredAt: null, departedAt: null,
-        status: 'AT_GATE', createdBy: this.actor().name, rowVersion: 1,
+        status: 'AT_GATE', createdBy: this.actor().name, authorisedBy: restricted ? tidy(req.authorisedBy ?? '') : '', rowVersion: 1,
       };
       s.visits.push(visit);
       s.requests[req.requestId] = visit.id;
-      this.log(s, 'visit', visit.id, visit.id, 'ARRIVAL', `Arrival recorded for ${visit.registration}${duplicate ? `. Second open visit: ${tidy(req.duplicateReason!)}` : ''}`, null, visit);
+      this.log(s, 'visit', visit.id, visit.id, 'ARRIVAL', `Arrival recorded for ${visit.registration}${duplicate ? `. Second open visit: ${tidy(req.duplicateReason!)}` : ''}${visit.authorisedBy ? `. Entry authorised by ${visit.authorisedBy}` : ''}`, null, visit);
       // Unloading comes first when a vehicle does both.
       const ordered = [...req.drafts].sort((a, b) => Number(b.purpose === 'DELIVERING') - Number(a.purpose === 'DELIVERING'));
       ordered.forEach((d, i) => this.addTo(s, visit, d, i + 1));
@@ -335,11 +349,28 @@ export class Gatehouse {
       if (s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'Entry is stopped while the emergency is open. Vehicles may leave.');
       const first = s.activities.filter((a) => a.visitId === visitId && isLive(a)).sort((a, b) => a.sequence - b.sequence)[0];
       if (!first || first.status !== 'BOOKED') throw new GatehouseError('INVALID', 'The first entry still needs confirmation, so the vehicle cannot be sent in yet.');
+      const restricted = restrictionIn(s, visit.registration);
+      if (restricted && !visit.authorisedBy) {
+        throw new GatehouseError('INVALID', `${visit.registration} must not enter without authorisation from ${restricted.authorisers}. Record who authorised it first.`);
+      }
       const before = structuredClone(visit);
       visit.enteredAt = this.now();
       visit.status = 'ON_SITE';
       visit.rowVersion++;
       this.log(s, 'visit', visitId, visitId, 'ENTRY', `Officer confirmed the vehicle entered, sent to ${first.reportingPoint}`, before, visit);
+    });
+    return this.visit(visitId)!;
+  }
+
+  /** Records the person who authorised a restricted vehicle. The software never authorises anything itself. */
+  authoriseEntry(visitId: string, rowVersion: number, by: string): VisitView {
+    this.change((s) => {
+      const visit = this.editable(s, visitId, rowVersion);
+      if (!tidy(by)) throw new GatehouseError('INVALID', 'Enter who authorised the vehicle.');
+      const before = structuredClone(visit);
+      visit.authorisedBy = tidy(by);
+      visit.rowVersion++;
+      this.log(s, 'visit', visitId, visitId, 'AUTHORISED', `Entry for ${visit.registration} authorised by ${visit.authorisedBy}, as told to ${this.actor().name}`, before, visit);
     });
     return this.visit(visitId)!;
   }
@@ -528,6 +559,38 @@ export class Gatehouse {
 
   /* ---------- Daily collection plans ---------- */
   /** Saves an uploaded plan. A haulier has one plan a day, so a new upload replaces the earlier one for that day. */
+  postNotice(draft: NoticeDraft): Notice {
+    return this.change((s) => {
+      if (this.actor().role !== 'SUPERVISOR') throw new GatehouseError('FORBIDDEN', 'Only a supervisor can post a notice.');
+      if (!tidy(draft.title) || !tidy(draft.text)) throw new GatehouseError('INVALID', 'Give the notice a heading and say what to do.');
+      const registration = tidy(draft.registration ?? '').toUpperCase();
+      if (registration && !tidy(draft.authorisers ?? '')) throw new GatehouseError('INVALID', 'Say who can authorise this vehicle.');
+      if (registration && restrictionIn(s, registration)) throw new GatehouseError('INVALID', `${registration} already has a notice.`);
+      const notice: Notice = {
+        id: this.id(s, 'N'), title: tidy(draft.title), text: tidy(draft.text), icon: draft.icon ?? (registration ? 'shield-alert' : 'pin'), collections: !!draft.collections,
+        registration, registrationKey: registrationKey(registration), authorisers: registration ? tidy(draft.authorisers!) : '', postedBy: this.actor().name, postedAt: this.now(),
+      };
+      s.notices.push(notice);
+      this.log(s, 'notice', notice.id, null, 'NOTICE', `Notice posted: ${notice.title}`, null, notice);
+      return notice;
+    });
+  }
+  removeNotice(id: string): void {
+    this.change((s) => {
+      if (this.actor().role !== 'SUPERVISOR') throw new GatehouseError('FORBIDDEN', 'Only a supervisor can take a notice down.');
+      const notice = s.notices.find((n) => n.id === id);
+      if (!notice) throw new GatehouseError('NOT_FOUND', 'That notice has already been taken down.');
+      s.notices = s.notices.filter((n) => n.id !== id);
+      this.log(s, 'notice', id, null, 'NOTICE', `Notice taken down: ${notice.title}`, notice, null);
+    });
+  }
+  /** The officer coming on duty has been shown the notices. */
+  noticesShown(): void {
+    this.change((s) => {
+      if (s.notices.length) this.log(s, 'notice', 'all', null, 'NOTICE', `${this.actor().name} was shown the ${s.notices.length} notices at the start of the shift`, null, null);
+    });
+  }
+
   importPlan(up: PlanUpload): Plan[] {
     return this.change((s) => {
       const haulier = tidy(up.haulier);

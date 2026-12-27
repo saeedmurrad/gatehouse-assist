@@ -15,10 +15,13 @@ Every company, vehicle, bay, rule and script in it is invented. It is not for li
 - Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
 - Takes each haulier's daily collection plan from an Excel or CSV file, or pasted rows, in two layouts: a load sheet with a Load ID column and a depot day sheet with a Reference column.
 - Checks a job reference against the plan, on its own screen and inside Book in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
+- Has a bay guide that says where each kind of load reports. It is made from the same rules Book in uses, so the two cannot disagree, and it never suggests a bay that is not settled.
+- Shows the gatehouse notices to whoever logs in, keeps them on the dashboard and repeats them in Book in at the step they apply to. A supervisor posts them and takes them down.
+- Holds a vehicle at the gate when a notice says it needs authorisation, until the officer records who gave it.
 - Records shift handovers against a short checklist.
 - Includes a dashboard, traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
 
-It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle.
+It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle. Where a vehicle needs authorisation, it records the person who gave it.
 
 ## Limits
 
@@ -45,6 +48,7 @@ npm run test:e2e   # browser tests against the build
 
 - `src/core` holds the rules engine and all booking logic. It knows nothing about the screen or where records are kept, so a server can reuse it.
 - `src/content/sample-site.ts` holds everything specific to one site, including the yard plan. Keep a real site's version out of public repositories.
+- `src/core/guide.ts` builds the bay guide from the rules.
 - `src/core/plan.ts` reads the two plan layouts. A row it cannot read is reported and left out.
 - `src/app` holds the Angular screens.
 

@@ -1,4 +1,4 @@
-import { DemoVisit, Place, Rule, RuleNote, SamplePlan, SiteContent, VehicleType } from '../core/types';
+import { DemoVisit, NoticeDraft, Place, Rule, RuleNote, SamplePlan, SiteContent, VehicleType } from '../core/types';
 
 /**
  * An invented site. Every company, bay, code, script and record here is made up for the demo.
@@ -323,6 +323,16 @@ const places: Place[] = [
   { name: 'Front of Bay 8', x: 575, y: 378, heading: 'E', route: [...IN, [540, 336], [540, 378], [567, 378]] },
 ];
 
+/* ---------- Notices for whoever is on duty ----------
+ * The vehicle and the people who can authorise it are invented. Authorisers are named by role, never by name. */
+const dutyNotices: NoticeDraft[] = [
+  { icon: 'log-in', title: 'Book in every vehicle', text: 'Every vehicle that comes on site is booked in, courier vans included. No exceptions.' },
+  { icon: 'signpost', title: 'Drivers use the gatehouse toilet', text: 'Send drivers to the toilet at the gatehouse. They do not use the ones inside the warehouse.' },
+  { title: 'QI19 RVX needs authorisation', text: 'This vehicle must not enter the site without prior authorisation. Keep it at the gate and call for a decision.', registration: 'QI19 RVX', authorisers: 'the Site Manager or the Dispatch Manager' },
+  { icon: 'thermometer-snowflake', title: 'Fridges on before entry', text: 'Collection drivers switch their fridge on before they enter the site. Ask at the gate.', collections: true },
+  { icon: 'clock', title: 'Do not send early lorries away', text: 'If a lorry is early, keep it here and contact Dispatch first. They decide whether it can load.', collections: true },
+];
+
 export const SAMPLE_SITE: SiteContent = {
   siteName: 'Oakfield sample site',
   places,
@@ -382,7 +392,6 @@ export const SAMPLE_SITE: SiteContent = {
     { id: 'P8', text: 'Which reference and depot apply to green pallet deliveries and to grey pallets?' },
   ],
   notices: {
-    earlyArrival: 'If the lorry is early, call Dispatch before turning it away.',
     stampMissing: 'No stamp: call Dispatch and record their decision before the vehicle leaves.',
     exemptDepot: 'GARDEN',
     exemption: 'Garden collections may not need a stamp, but that has not been confirmed. Until it is, record a decision.',
@@ -438,5 +447,6 @@ export const SAMPLE_SITE: SiteContent = {
   ],
   demo: [...history, ...live],
   plans,
+  dutyNotices,
   earlyMinutes: 60,
 };

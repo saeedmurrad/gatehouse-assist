@@ -1,0 +1,44 @@
+import { placeFor } from './places';
+import { BayGuideRow, Purpose, Rule, SiteContent } from './types';
+
+const VEHICLES: Record<string, string> = { VAN: 'Vans', RIGID: 'Rigids', ARTIC: 'Artics' };
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const titled = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+
+/**
+ * The bay guide, as it would be pinned up in a gatehouse: one line per kind of load, saying where it reports.
+ * It is made from the same rules Book in uses, so the two cannot disagree.
+ */
+export function bayGuide(content: SiteContent): BayGuideRow[] {
+  return content.rules.map((rule) => row(content, rule));
+}
+
+function row(content: SiteContent, rule: Rule): BayGuideRow {
+  const note = content.notes[rule.id];
+  const ask = note?.ask ?? 'the office';
+  const m = rule.match;
+  const goods = content.goods.find((g) => g.code === (m.goods ?? note?.compatibleGoods?.[0]));
+  const companies = (m.companyAliases ?? []).map(titled);
+  const base = {
+    ruleId: rule.id,
+    title: note?.title ?? rule.id,
+    icon: goods?.icon ?? 'truck',
+    purpose: (m.purpose === 'COLLECTING' || m.purpose === 'DELIVERING' ? m.purpose : null) as Purpose | null,
+    who: [m.vehicleType && VEHICLES[m.vehicleType], companies.length ? `${companies.join(' and ')} only` : ''].filter(Boolean).join(', '),
+  };
+  const point = rule.fields.reportingPoint;
+  const hint = note?.hints?.reportingPoint;
+  if (!point?.value || point.status !== 'CONFIRMED') {
+    return { ...base, kind: 'OPEN', sendTo: ask, place: '', note: ['Not settled yet. Ask each time and enter what they say.', hint].filter(Boolean).join(' ') };
+  }
+  if (point.value === 'OFFICE_DIRECTION') {
+    return { ...base, kind: 'CALL', sendTo: ask, place: '', note: `${sentence(ask)} names the bay each time. Keep the driver at the gatehouse until they answer.` };
+  }
+  if (point.value === 'YARD_DIRECTION') {
+    const fallback = m.goods ? content.calls.fallback[m.goods] : undefined;
+    const after = fallback ? ` If ${content.calls.attempts} calls go unanswered, the fallback is ${fallback}.` : '';
+    return { ...base, kind: 'CALL', sendTo: ask, place: fallback ? (placeFor(content, fallback)?.name ?? '') : '', note: `Hold the driver at the gatehouse and radio first.${after}` };
+  }
+  const sendTo = content.points[point.value] ?? point.value;
+  return { ...base, kind: 'BAY', sendTo, place: placeFor(content, sendTo)?.name ?? '', note: note?.why ?? '' };
+}

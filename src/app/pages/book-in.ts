@@ -45,6 +45,13 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
                   <label class="field"><span>If it is a separate visit, say why</span><input name="dup" [ngModel]="duplicateReason()" (ngModelChange)="duplicateReason.set($event)" autocomplete="off" /></label>
                 </div>
               }
+              @if (restriction(); as n) {
+                <div class="note stop stack tight" role="alert">
+                  <p><b>Stop. There is a notice about {{ n.registration }}.</b> {{ n.text }} Only {{ n.authorisers }} can authorise it.</p>
+                  <label class="field"><span>Who authorised it? Leave this empty if nobody has yet.</span><input name="authorised" autocomplete="off" [ngModel]="authorisedBy()" (ngModelChange)="authorisedBy.set($event)" /></label>
+                  <p class="small">Book it in either way, so the arrival is on record. It cannot be sent in until an authoriser is recorded.</p>
+                </div>
+              }
               <fieldset><legend>Vehicle</legend><div class="tiles vehicles">
                 @for (v of vehicles; track v) {
                   <label><input type="radio" name="vehicle" [value]="v" [ngModel]="vehicle()" (ngModelChange)="setVehicle(v)" />
@@ -114,6 +121,10 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
                 @if (missing()[i].length) { <p class="note wait"><b>This entry will be saved as awaiting confirmation.</b> {{ missing()[i].join(' ') }}</p> }
               </div>
             }
+            @if (restriction(); as n) {
+              @if (authorisedBy().trim()) { <p class="note ok"><b>Entry authorised by {{ authorisedBy().trim() }}.</b> This is recorded with the arrival.</p> }
+              @else { <p class="note stop"><b>Not authorised yet.</b> {{ n.registration }} stays at the gate until {{ n.authorisers }} authorises it.</p> }
+            }
             <div class="stack tight">
               <p class="muted">Saving records the arrival. You confirm entry separately, once the vehicle goes in.</p>
               <div class="row">
@@ -150,6 +161,7 @@ export class BookIn {
   protected readonly registration = signal('');
   protected readonly checked = signal(false);
   protected readonly duplicateReason = signal('');
+  protected readonly authorisedBy = signal('');
   protected readonly vehicle = signal<VehicleType | null>(null);
   protected readonly trailer = signal('');
   protected readonly company = signal('');
@@ -170,6 +182,8 @@ export class BookIn {
 
   protected readonly open = computed(() => this.store.records().openVisits());
   protected readonly duplicates = computed(() => this.store.records().openWithExactly(this.registration()));
+  /** The notice that says this vehicle must not enter without authorisation, if there is one. */
+  protected readonly restriction = computed(() => this.store.records().restriction(this.registration()));
   protected readonly purposes = computed<Purpose[]>(() => {
     const p = this.purpose();
     return p === 'BOTH' ? ['DELIVERING', 'COLLECTING'] : p ? [p] : [];
@@ -220,7 +234,7 @@ export class BookIn {
     const r = this.store.run((c) =>
       c.createVisit({
         requestId: this.requestId, registration: this.registration(), registrationChecked: this.checked(), vehicle: this.vehicle()!, company: this.company(),
-        duplicateReason: this.duplicateReason(), drafts: this.drafts(),
+        duplicateReason: this.duplicateReason(), authorisedBy: this.authorisedBy(), drafts: this.drafts(),
       }),
     );
     if (!r.ok) return this.error.set(r.error);

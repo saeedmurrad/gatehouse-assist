@@ -6,6 +6,7 @@ import { Role, State } from '../core/types';
 
 const RECORDS = 'gatehouse-assist-demo';
 const SESSION = 'gatehouse-assist-session';
+const NOTICES = 'gatehouse-assist-notices';
 
 /** Keeps records in this browser. If storage is blocked, writes throw and the screen says "Not saved". */
 const browserStorage: Storage = {
@@ -13,7 +14,7 @@ const browserStorage: Storage = {
     try {
       const raw = localStorage.getItem(RECORDS);
       const state = raw ? (JSON.parse(raw) as State) : null;
-      return state?.schema === 4 ? state : null;
+      return state?.schema === 5 ? state : null;
     } catch {
       return null;
     }
@@ -33,6 +34,8 @@ export class Store {
   readonly toast = signal('');
   readonly clock = signal(new Date().toISOString());
   readonly storageWorks = signal(true);
+  /** True once this login has been shown the notices. A new login is a new shift, so it starts false again. */
+  readonly noticesShown = signal(this.flag(NOTICES));
   readonly core = new Gatehouse(SAMPLE_SITE, browserStorage, () => ({ id: DEMO_USER.username, name: this.name, role: this.role() }));
 
   private readonly version = signal(0);
@@ -60,9 +63,22 @@ export class Store {
   }
   logout() {
     this.signedIn.set(false);
+    this.noticesShown.set(false);
     try {
       sessionStorage.removeItem(SESSION);
+      sessionStorage.removeItem(NOTICES);
     } catch {}
+  }
+  reopenNotices() {
+    this.noticesShown.set(false);
+  }
+  /** The officer has closed the start-of-shift notices. */
+  closeNotices() {
+    this.noticesShown.set(true);
+    try {
+      sessionStorage.setItem(NOTICES, '1');
+    } catch {}
+    this.run((c) => c.noticesShown());
   }
   setRole(role: Role) {
     this.role.set(role);
@@ -117,6 +133,13 @@ export class Store {
       this.reload();
     } catch {
       this.storageWorks.set(false);
+    }
+  }
+  private flag(key: string): boolean {
+    try {
+      return sessionStorage.getItem(key) !== null;
+    } catch {
+      return false;
     }
   }
   private session(): string | null {
