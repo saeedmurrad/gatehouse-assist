@@ -146,9 +146,12 @@ export class BookOut {
   protected readonly todo = computed(() => {
     const core = this.store.records();
     const out = this.checked() ? [] : ['Check the registration against the vehicle.'];
+    // Passes come first and on their own line, because they are taken at the window before anything else is asked.
+    const waiting = this.passes().filter((a) => !this.choice(a.id).pass);
+    if (waiting.length) out.push(`Take back the gate ${waiting.length === 1 ? 'pass' : 'passes'}, or say what is missing: ${listed(waiting.map((a) => (a.purpose === 'COLLECTING' ? 'collection' : 'delivery')))}.`);
     for (const a of this.openEntries()) {
       const what = `${a.purpose === 'COLLECTING' ? 'Collection' : 'Delivery'}: `;
-      const problem = this.choice(a.id).outcome ? core.blocker(this.line(a.id)) : 'Say whether it was done.';
+      const problem = this.choice(a.id).outcome ? core.blocker({ ...this.line(a.id), pass: this.choice(a.id).pass ?? 'RETURNED' }) : 'Say whether it was done.';
       if (problem) out.push(what + problem);
     }
     if (this.trailer() === '') out.push('Enter the trailer it is leaving with.');

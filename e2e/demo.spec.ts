@@ -519,6 +519,7 @@ test('a lorry with two jobs unloads first, is sent on when empty, and one sign o
 
   const passes = page.getByRole('region', { name: 'Take back 2 gate passes: delivery and collection' });
   const leave = page.getByRole('button', { name: 'Confirm vehicle has left' });
+  await expect(page.getByText('Take back the gate passes, or say what is missing: delivery and collection.')).toBeVisible();
   await page.getByLabel('I have checked this registration').check();
   for (const seen of await page.getByRole('radio', { name: 'Yes, seen' }).all()) await seen.check();
   await passes.getByRole('radio', { name: 'Got it' }).first().check();
