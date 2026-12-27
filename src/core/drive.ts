@@ -22,8 +22,12 @@ const unit = (a: P, b: P): P => [(b[0] - a[0]) / (far(a, b) || 1), (b[1] - a[1])
 const dot = (a: P, b: P) => a[0] * b[0] + a[1] * b[1];
 const on = (p: P, a: P, b: P) => Math.abs(far(a, p) + far(p, b) - far(a, b)) < 0.01;
 
-/** Every way a vehicle can be driven on the plan, split wherever two ways meet. */
+const networks = new WeakMap<SiteContent, Map<string, P[]>>();
+
+/** Every way a vehicle can be driven on the plan, split wherever two ways meet. Worked out once for each site. */
 function network(content: SiteContent): Map<string, P[]> {
+  const known = networks.get(content);
+  if (known) return known;
   const { yard, places } = content;
   const lines = [...yard.lanes, ...places.map((p) => [yard.entrance.at(-1)!, ...p.route]), yard.entrance, yard.exit];
   const points = [...new Map(lines.flat().map((p) => [key(p), p])).values()];
@@ -38,6 +42,7 @@ function network(content: SiteContent): Map<string, P[]> {
       }
     }
   }
+  networks.set(content, links);
   return links;
 }
 

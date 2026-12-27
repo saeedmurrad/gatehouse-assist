@@ -73,7 +73,7 @@ const restrictionIn = (s: State, registration: string) => {
   const key = registrationKey(registration);
   return key ? s.notices.find((n) => n.registrationKey === key) : undefined;
 };
-const emptyState = (): State => ({ schema: 7, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {} });
+const emptyState = (): State => ({ schema: 8, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });

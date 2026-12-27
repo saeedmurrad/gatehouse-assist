@@ -88,17 +88,20 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
 
       <section class="stack tight" aria-labelledby="board">
         <h2 id="board">Every bay</h2>
-        <div class="board">
-          @for (b of board(); track b.place.name) {
+        @for (g of groups(); track g.title) {
+          <h3 class="sub">{{ g.title }}</h3>
+          <div class="board" [class.free]="g.free">
+          @for (b of g.bays; track b.place.name) {
             <button type="button" class="tile" [class]="b.status" [class.on]="place() === b.place.name" (click)="pickBay(b.place.name)">
               <span class="row between"><b class="name">{{ b.place.name }}</b><span class="state">{{ !b.place.single && b.status === 'IN_USE' ? b.uses.length + ' here' : names[b.status] }}</span></span>
               @for (u of b.uses; track u.visit.id) {
                 <span class="use"><span class="plate">{{ u.visit.registration }}</span><span class="num muted small">{{ u.state === 'IN_USE' ? 'since' : 'given' }} {{ u.since | ukTime }}</span></span>
                 <span class="small co">{{ u.visit.company }}, {{ u.activity.purpose === 'COLLECTING' ? 'collecting' : 'delivering' }} {{ store.goods(u.activity.goods).toLowerCase() }}</span>
-              } @empty { <span class="muted small">{{ usual.get(b.place.name) ? 'Usually: ' + usual.get(b.place.name) : 'Nothing allocated' }}</span> }
+              } @empty { @if (usual.get(b.place.name); as load) { <span class="muted small">Usually: {{ load }}</span> } }
             </button>
           }
-        </div>
+          </div>
+        }
       </section>
       <p class="muted small">Each vehicle is shown where it was sent. It is not tracked, so record every move. In this demo the plan updates in every window on this computer. The live system would share it with every screen on site.</p>
     </div>
@@ -119,6 +122,8 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
     .wait-row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--sunken); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; cursor: pointer; }
     .wait-row:hover { border-color: var(--primary); } .grow { flex: 1; line-height: 1.35; }
     .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 12px; }
+    .sub { font-size: 14px; color: var(--muted); margin-top: 6px; }
+    .board.free { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: start; } .board.free .tile { min-height: 0; padding: 9px 12px; }
     .tile { display: grid; gap: 6px; align-content: start; min-height: 104px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--ok); border-radius: 10px; padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow); }
     .tile:hover, .tile.on { box-shadow: 0 0 0 2px var(--primary); }
     .name { font-size: 16px; } .state { font-size: 12.5px; font-weight: 650; color: var(--ok); }
@@ -127,7 +132,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
     .tile.IN_USE { border-top-color: var(--line-strong); } .tile.IN_USE .state { color: var(--muted); }
     .tile.CLASH { border-top-color: var(--alarm); background: var(--red-soft); } .tile.CLASH .state { color: var(--red); }
     @media (max-width: 1100px) { .live { grid-template-columns: minmax(0, 1fr); } }
-    @media (max-width: 720px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } .use { display: grid; justify-content: start; } }
+    @media (max-width: 720px) { .board, .board.free { grid-template-columns: repeat(2, minmax(0, 1fr)); } .use { display: grid; justify-content: start; } }
   `,
 })
 export class YardPage {
@@ -151,6 +156,14 @@ export class YardPage {
 
   protected readonly open = computed(() => this.store.records().openVisits());
   protected readonly board = computed(() => this.store.records().bayBoard());
+  /** Bays with a vehicle first, then the free ones as a short list, so 42 bays stay easy to read. */
+  protected readonly groups = computed(() => {
+    const free = (b: BayState) => b.status === 'FREE';
+    return [
+      { title: 'In use or allocated', free: false, bays: this.board().filter((b) => !free(b)) },
+      { title: 'Free', free: true, bays: this.board().filter(free) },
+    ].filter((g) => g.bays.length);
+  });
   protected readonly waiting = computed(() => this.store.records().awaitingBay());
   protected readonly placed = computed(() => this.open().filter((v) => !this.waiting().some((w) => w.id === v.id)));
   protected readonly visit = computed(() => this.open().find((v) => v.id === this.visitId()));

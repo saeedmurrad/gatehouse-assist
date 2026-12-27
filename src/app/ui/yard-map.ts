@@ -34,7 +34,7 @@ interface Pad {
   selector: 'app-yard-map',
   template: `
     <div class="frame" [class.paper]="paper()" [class.plain]="plain()">
-      <svg #svg [attr.viewBox]="'0 0 ' + yard.width + ' ' + yard.height" role="group" aria-label="Site plan">
+      <svg #svg [attr.viewBox]="'0 ' + top + ' ' + yard.width + ' ' + yard.height" role="group" aria-label="Site plan">
         @for (shape of yard.shapes; track $index) { <path [attr.class]="shape.kind" [attr.d]="shape.d" /> }
 
         @for (b of pads(); track b.place.name) {
@@ -85,7 +85,7 @@ interface Pad {
         }
       </svg>
       @if (tip(); as s) {
-        <div class="tip" [style.left.%]="(s.labelX / yard.width) * 100" [style.top.%]="(s.y / yard.height) * 100" [class.low]="s.y < 150">
+        <div class="tip" [style.left.%]="(s.labelX / yard.width) * 100" [style.top.%]="((s.y - top) / yard.height) * 100" [class.low]="s.y < 150">
           <b>{{ s.visit.company }}</b><span>{{ s.doing }}</span><span>{{ s.where }}</span><span>Here {{ store.records().elapsed(s.visit) }}</span>
         </div>
       }
@@ -164,6 +164,7 @@ export class YardMap {
 
   protected readonly store = inject(Store);
   protected readonly yard = this.store.site.yard;
+  protected readonly top = this.yard.top ?? 0;
   protected readonly hover = signal('');
   protected readonly closed = computed(() => !!this.store.records().activeIncident());
   protected readonly active = computed(() => this.hover() || this.focus());
@@ -200,7 +201,7 @@ export class YardMap {
         visit, x, y, turn: TURN[heading], destination, where,
         labelX: dy ? x : x + (dx * length) / 2,
         labelY: dy ? y + dy * (length + 14) : y < 300 ? y + 20 : y - 20,
-        labelWidth: visit.registration.length * 6.1 + 9,
+        labelWidth: visit.registration.length * 5.7 + 4,
         waiting: live.some((a) => a.status === 'AWAITING'),
         doing: `${first.purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.goods(first.goods).toLowerCase()}${live.length > 1 ? `, and ${live.length - 1} more` : ''}`,
       };
@@ -219,7 +220,7 @@ export class YardMap {
       return {
         place, status, label: `${place.name}, ${SAY[status]}${uses.length ? ' ' + uses.map((u) => u.visit.registration).join(' and ') : ''}`,
         ghost: booked && {
-          x, y, turn: TURN[place.heading], length, registration: booked.visit.registration, width: booked.visit.registration.length * 6.1 + 9,
+          x, y, turn: TURN[place.heading], length, registration: booked.visit.registration, width: booked.visit.registration.length * 5.7 + 4,
           tagX: dy ? x : x + (dx * length) / 2, tagY: dy ? y + dy * (length + 14) : y < 300 ? y + 20 : y - 20,
         },
       };

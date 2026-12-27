@@ -68,6 +68,8 @@ describe('rules', () => {
     expect(at('PACKAGING_OTHER')).toBe('Bay 14');
     expect(at('TRAYS_COLDWATER')).toBe('Opposite Bay 14');
     for (const g of ['BUCKETS', 'PROCONAS_COLDWATER', 'TRAYS_MERROW', 'Q_BOXES']) expect(at(g), g).toBe('Bay 18');
+    for (const g of ['STANDARD', 'FLOWERS']) expect(at(g), g).toBe('Bay 42, round the back');
+    expect(placeFor(SAMPLE_SITE, at('FLOWERS'))?.name).toBe('Bay 42');
     const blue = ev('X', 'ARTIC', 'COLLECTING', 'BLUE_PALLETS', 'T1').fields.reportingPoint;
     expect(blue).toMatchObject({ kind: 'ADVICE', value: '' });
     expect(blue.note).toContain('Bay 24 or Bay 10');
@@ -238,8 +240,8 @@ describe('yard plan', () => {
     expect(placeFor(SAMPLE_SITE, 'bay 3, chilled store')?.name).toBe('Bay 3');
     expect(placeFor(SAMPLE_SITE, 'opposite bay 14')?.name).toBe('Opposite Bay 14');
     expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Bay 12')?.name).toBe('Parcel Desk');
-    expect(placeFor(SAMPLE_SITE, 'Bay 25')).toBeUndefined();
-    for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= SAMPLE_SITE.yard.width && p.route.at(-1)![1] <= SAMPLE_SITE.yard.height, p.name).toBe(true);
+    expect(placeFor(SAMPLE_SITE, 'Bay 43')).toBeUndefined();
+    for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= SAMPLE_SITE.yard.width && p.route.at(-1)![1] <= SAMPLE_SITE.yard.height + SAMPLE_SITE.yard.top!, p.name).toBe(true);
   });
   it('can draw every route the rules suggest', () => {
     for (const p of [...Object.values(SAMPLE_SITE.points), ...Object.values(SAMPLE_SITE.calls.fallback)]) expect(placeFor(SAMPLE_SITE, p), p).toBeDefined();
@@ -260,7 +262,7 @@ describe('records', () => {
     const v = app.createVisit(van());
     const newer = { ...SAMPLE_SITE, rulesVersion: 'sample 3.0', rules: SAMPLE_SITE.rules.filter((r) => r.id !== 'S19') };
     const later = new Gatehouse(newer, storage, () => ({ id: 'u', name: 'Test', role }), () => clock);
-    expect(later.visit(v.id)!.activities[0].snapshot.evaluation).toMatchObject({ ruleId: 'S19', rulesVersion: 'sample 2.0' });
+    expect(later.visit(v.id)!.activities[0].snapshot.evaluation).toMatchObject({ ruleId: 'S19', rulesVersion: 'sample 2.1' });
   });
   it('text is safe in spreadsheets and times are UK local', () => {
     expect(csvCell('=1+1')).toBe(`"'=1+1"`);
@@ -271,9 +273,9 @@ describe('records', () => {
   it('the dummy data seeds cleanly', () => {
     seed(SAMPLE_SITE, storage, new Date(clock));
     app = open();
-    expect(app.traffic()).toHaveLength(47);
-    expect(app.summary()).toMatchObject({ onSite: 7, atGate: 3 });
-    expect(app.onSiteSeries(12).at(-1)!.count).toBe(7);
+    expect(app.traffic()).toHaveLength(49);
+    expect(app.summary()).toMatchObject({ onSite: 9, atGate: 3 });
+    expect(app.onSiteSeries(12).at(-1)!.count).toBe(9);
     expect(app.turnaround().length).toBeGreaterThan(5);
     expect(app.traffic({ status: 'CLOSED' }).every((r) => r.activity.status === 'COMPLETED')).toBe(true);
   });

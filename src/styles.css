@@ -89,7 +89,7 @@ a { color: var(--primary); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: start; }
 .divided > * + * { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
 .mapwrap { background: #14181d; border-radius: 12px; overflow-x: auto; }
-.mapwrap > * { min-width: 640px; }
+.mapwrap > * { min-width: 760px; }
 .mapwrap.fit > * { min-width: 0; }
 .app.out .shell { max-width: none; padding: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }

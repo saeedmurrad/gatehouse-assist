@@ -54,7 +54,7 @@ test('opens with dummy records, a yard plan and who it is for', async ({ page })
   await page.getByRole('link', { name: /^QI23 NWH, Northwell Haulage, Sent to Bay 18/ }).click();
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
   await tab(page, 'Traffic');
-  await expect(page.getByText('47 entries')).toBeVisible();
+  await expect(page.getByText('49 entries')).toBeVisible();
   await page.getByLabel('Search').fill('QI23 NWB');
   await expect(page.getByText('4 entries')).toBeVisible();
   await page.getByRole('button', { name: 'Today' }).click();
@@ -298,7 +298,9 @@ test('a supervisor posts a notice and takes it down, and an officer cannot', asy
 test('the bay guide says where each load reports and never guesses', async ({ page }) => {
   await tab(page, 'Bay guide');
   await expect(page.getByRole('button', { name: /^Buckets/ })).toContainText('Bay 18');
-  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 1');
+  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 42');
+  await page.getByRole('button', { name: /^Fresh flower delivery/ }).click();
+  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 42, round the back');
   await page.getByRole('button', { name: /^Blue pallet collection/ }).click();
   const where = page.getByRole('complementary', { name: 'On the yard plan' });
   await expect(where).toContainText('Keep the driver here and ask the Yardman');
@@ -382,8 +384,8 @@ test('a bay is allocated on the plan, moved and freed, and another window follow
   await page.waitForTimeout(500);
   const during = await lorry.getAttribute('transform');
   expect(during).not.toBe(before);
-  expect(during).not.toBe('translate(578 346) rotate(90)');
-  await expect(lorry).toHaveAttribute('transform', 'translate(578 346) rotate(90)', { timeout: 8000 });
+  expect(during).not.toBe('translate(503 346) rotate(90)');
+  await expect(lorry).toHaveAttribute('transform', 'translate(503 346) rotate(90)', { timeout: 8000 });
   await expect(bayTile(other, 'Bay 8')).toContainText('In useQI21 KLG');
 
   await bayTile(page, 'Bay 8').click();
@@ -471,7 +473,7 @@ test('a linked Excel file is written again after each change, and a day exports 
   await expect(page.getByText(/Last saved/)).toBeVisible();
   const first = await cells();
   expect(first[0]).toEqual(['Date', 'Haulier', 'Reference', 'Depot', 'Registration', 'Trailer number', 'Time in', 'Time out', 'Collecting or delivering']);
-  expect(first).toHaveLength(48);
+  expect(first).toHaveLength(50);
   expect(first[1][0]).toBeInstanceOf(Date);
 
   await tab(page, 'Live bays');

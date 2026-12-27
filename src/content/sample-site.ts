@@ -43,21 +43,21 @@ const rules: Rule[] = [
   {
     id: 'S02',
     match: { goods: 'STANDARD', purpose: 'DELIVERING' },
-    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('OFFICE_DIRECTION') },
+    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('BAY_42') },
     actions: [
       { kind: 'require', text: 'Confirm with the driver what is being delivered.' },
-      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery from {company}. Which bay, please?' },
-      { kind: 'driver', text: 'Please wait while I confirm your bay number.' },
+      { kind: 'driver', text: 'Please go right round the back to Bay 42 with your delivery.' },
+      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery from {company} coming round the back to Bay 42.' },
     ],
     source: 'Sample rule',
   },
   {
     id: 'S03',
     match: { goods: 'FLOWERS', purpose: 'DELIVERING' },
-    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('OFFICE_DIRECTION') },
+    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('BAY_42') },
     actions: [
-      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery of fresh flowers from {company}. Which bay, please?' },
-      { kind: 'driver', text: 'Please keep your fridge on and wait while I confirm your bay number.' },
+      { kind: 'driver', text: 'Please keep your fridge on and go right round the back to Bay 42.' },
+      { kind: 'radio', text: 'Gatehouse to Goods In, I have fresh flowers from {company} coming round the back to Bay 42.' },
     ],
     source: 'Sample rule',
   },
@@ -115,8 +115,8 @@ const rules: Rule[] = [
 
 const notes: Record<string, RuleNote> = {
   S01: { title: 'Standard collection', why: 'Standard collections use the job number, and Dispatch names the bay each time.', ask: 'Dispatch' },
-  S02: { title: 'Standard delivery', why: 'Ordinary deliveries are booked to Goods In under the trailer number, and Goods In names the bay.', ask: 'Goods In', acknowledge: [0] },
-  S03: { title: 'Fresh flower delivery', why: 'Fresh flowers are booked to Goods In, who name the bay so the load stays cold.', ask: 'Goods In' },
+  S02: { title: 'Standard delivery', why: 'Ordinary deliveries go to Bay 42, right round the back. If it is in use, hold the lorry and ask Goods In.', ask: 'Goods In', acknowledge: [0] },
+  S03: { title: 'Fresh flower delivery', why: 'Fresh flowers go to Bay 42, right round the back. If it is in use, hold the lorry and ask Goods In.', ask: 'Goods In' },
   S04: { title: 'Flower packaging', why: 'Sleeves, boxes, card and other flower packaging go to Bay 1.', ask: 'Goods In' },
   S05: { title: 'Fernleigh Proconas', why: 'Proconas for Fernleigh go to Bay 1. Coldwater Proconas go to Bay 18, so ask which customer they are for.', ask: 'the Yardman' },
   S06: { title: 'Dollies', why: 'Dollies go to Bay 1.', ask: 'the Yardman' },
@@ -141,11 +141,13 @@ const notes: Record<string, RuleNote> = {
 /* ---------- Dummy records ----------
  * UK plates in the current style never use the letters I or Q, so none of these can belong to a real vehicle. */
 const live: DemoVisit[] = [
-  { registration: 'QI24 TDW', vehicle: 'RIGID', company: 'Tidewell Growers', minutesAgo: 4, activities: [{ purpose: 'DELIVERING', goods: 'FLOWERS', reference: 'TG-2041' }] },
+  { registration: 'QI24 TDW', vehicle: 'RIGID', company: 'Stonebeck Transport', minutesAgo: 4, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', reference: 'SB-614', depot: 'MAIN' }] },
   { registration: 'QI73 PND', vehicle: 'ARTIC', company: 'Pinder Pallets', minutesAgo: 9, activities: [{ purpose: 'COLLECTING', goods: 'BLUE_PALLETS', trailer: 'PP-018', acks: [0] }] },
   { registration: 'QI25 KSL', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 13, activities: [{ purpose: 'DELIVERING', goods: 'PACKAGING', trailer: 'KL-352' }] },
   { registration: 'QI22 BRM', vehicle: 'VAN', company: 'Bramble Couriers', minutesAgo: 21, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PARCELS' }] },
+  { registration: 'QI26 TWG', vehicle: 'ARTIC', company: 'Tidewell Growers', minutesAgo: 27, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'FLOWERS', trailer: 'TG-58' }] },
   { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Flowers', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'FLOWERS', acks: [0] }] },
+  { registration: 'QI25 WRN', vehicle: 'RIGID', company: 'Wrenfield Nurseries', minutesAgo: 41, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'STANDARD', reference: 'WN-306', reportingPoint: 'Bay 41', adviceFrom: 'Goods In', overrideReason: 'Bay 42 in use', acks: [0] }] },
   { registration: 'QI23 NWH', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 47, entered: true, activities: [
     { purpose: 'DELIVERING', goods: 'BUCKETS', trailer: 'NW-2207' },
     { purpose: 'COLLECTING', goods: 'STANDARD', reference: '0045126', depot: 'MAIN' },
@@ -157,7 +159,7 @@ const live: DemoVisit[] = [
 ];
 
 const closed: [string, VehicleType, string, number, DemoVisit['activities'][number]][] = [
-  ['QI24 KSA', 'ARTIC', 'Kestrel Lane Logistics', 41, { purpose: 'DELIVERING', goods: 'PROCONAS_FERNLEIGH', trailer: 'KL-330' }],
+  ['QI24 KSA', 'ARTIC', 'Kestrel Lane Logistics', 41, { purpose: 'DELIVERING', goods: 'STANDARD', trailer: 'KL-330', acks: [0] }],
   ['QI22 BRA', 'VAN', 'Bramble Couriers', 12, { purpose: 'COLLECTING', goods: 'PARCELS' }],
   ['QI23 NWB', 'ARTIC', 'Northwell Haulage', 68, { purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'NW-2188', reference: '0045120', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }],
   ['QI70 HVC', 'RIGID', 'Harrow Vale Packaging', 47, { purpose: 'DELIVERING', goods: 'PACKAGING', reference: 'HV-0088' }],
@@ -165,7 +167,7 @@ const closed: [string, VehicleType, string, number, DemoVisit['activities'][numb
   ['QI21 KSD', 'ARTIC', 'Kestrel Lane Logistics', 55, { purpose: 'DELIVERING', goods: 'Q_BOXES', trailer: 'KL-314' }],
   ['QI72 WLW', 'VAN', 'Willowmere Florists', 23, { purpose: 'COLLECTING', goods: 'FLOWERS', acks: [0] }],
   ['QI73 PNE', 'ARTIC', 'Pinder Pallets', 36, { purpose: 'COLLECTING', goods: 'BLUE_PALLETS', trailer: 'PP-022', reportingPoint: 'Bay 24', adviceFrom: 'Yardman', acks: [0] }],
-  ['QI71 TDC', 'RIGID', 'Tidewell Growers', 31, { purpose: 'DELIVERING', goods: 'FLOWERS', reference: 'TG-2033', reportingPoint: 'Bay 4', adviceFrom: 'Goods In' }],
+  ['QI71 TDC', 'RIGID', 'Tidewell Growers', 31, { purpose: 'DELIVERING', goods: 'FLOWERS', reference: 'TG-2033' }],
 ];
 /** Closed visits through today and the three days before, with gaps and stays that vary. */
 const history: DemoVisit[] = [0, 1, 2, 3].flatMap((day) =>
@@ -212,73 +214,87 @@ const plans: SamplePlan[] = [
   },
 ];
 
-/* ---------- The yard, drawn on a 920 by 600 plan ----------
+/* ---------- The yard, drawn on a 970 by 762 plan ----------
  * Everything the plan shows is data: the outlines, the labels, the way in, and each place with its marked ground.
- * A real site swaps this block for its own drawing and the rest of the app is unchanged. The building is invented. */
+ * A real site swaps this block for its own drawing and the rest of the app is unchanged. The buildings are invented. */
 const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
 const GATE: [number, number] = [96, 534];
 const IN: [number, number][] = [GATE, [96, 450]];
-/** Bays 1 to 12 run left to right along the front. Bays 13 to 24 carry on round the back, right to left. */
-const bays: Place[] = Array.from({ length: 24 }, (_, i): Place => {
-  const front = i < 12;
-  const x = 186 + (front ? i : 23 - i) * 56;
-  return front
-    ? { name: `Bay ${i + 1}`, x, y: 346, heading: 'S', route: [...IN, [x, 450], [x, 416]], single: true, pad: [x - 28, 346, 56, 66] }
-    : { name: `Bay ${i + 1}`, x, y: 184, heading: 'N', route: [GATE, [96, 78], [x, 78], [x, 114]], single: true, pad: [x - 28, 118, 56, 66] };
+/**
+ * Bays 1 to 12 run left to right along the front, with the Parcel Desk beside Bay 12.
+ * Bays 13 to 27 carry on round the back, right to left.
+ * Bays 28 to 42 are across the rear yard, left to right, so Bay 42 is the furthest round.
+ */
+const bays: Place[] = Array.from({ length: 42 }, (_, i): Place => {
+  const n = i + 1;
+  const bay = (slot: number, wall: number, heading: 'N' | 'S', way: [number, number][], lane: number): Place => {
+    const x = 153 + slot * 50;
+    const out = heading === 'S' ? 1 : -1;
+    return { name: `Bay ${n}`, x, y: wall, heading, route: [...way, [x, lane], [x, wall + out * 70]], single: true, pad: [x - 25, out > 0 ? wall : wall - 66, 50, 66] };
+  };
+  if (n <= 12) return bay(n - 1, 346, 'S', IN, 450);
+  if (n <= 27) return bay(27 - n, 184, 'N', [GATE, [96, 78]], 78);
+  return bay(n - 28, -96, 'S', [GATE, [96, 10]], 10);
 });
 const places: Place[] = [
   ...bays,
-  { name: 'Opposite Bay 14', x: 700, y: 50, heading: 'E', route: [GATE, [96, 78], [672, 78], [672, 50], [692, 50]], pad: [686, 34, 150, 32] },
-  { name: 'Parcel Desk', x: 830, y: 265, heading: 'E', route: [...IN, [872, 450], [872, 265], [866, 265]], pad: [830, 247, 62, 36] },
-  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [GATE, [96, 78], [248, 78], [248, 50], [272, 50]], pad: [262, 34, 220, 32] },
-  { name: 'Recycling area', x: 140, y: 50, heading: 'E', route: [GATE, [96, 78], [112, 78], [112, 50], [132, 50]], pad: [128, 34, 100, 32] },
+  { name: 'Opposite Bay 14', x: 742, y: 46, heading: 'E', route: [GATE, [96, 78], [714, 78], [714, 46], [734, 46]], pad: [728, 30, 150, 32] },
+  { name: 'Parcel Desk', x: 746, y: 378, heading: 'E', route: [...IN, [728, 450], [728, 378], [738, 378]], pad: [738, 358, 130, 40] },
+  { name: 'Rear yard', x: 338, y: 46, heading: 'E', route: [GATE, [96, 78], [306, 78], [306, 46], [330, 46]], pad: [320, 30, 220, 32] },
+  { name: 'Recycling area', x: 140, y: 46, heading: 'E', route: [GATE, [96, 78], [112, 78], [112, 46], [132, 46]], pad: [128, 30, 100, 32] },
   { name: 'Holding area', x: 140, y: 492, heading: 'E', route: [...IN, [114, 450], [114, 492], [132, 492]], pad: [130, 478, 230, 28] },
 ];
+const FENCE = 'V-142a10 10 0 0 1 10-10h910a10 10 0 0 1 10 10v658a10 10 0 0 1-10 10';
 const yard: YardPlan = {
-  width: 920,
-  height: 600,
+  width: 970,
+  height: 762,
+  top: -162,
   shapes: [
-    { kind: 'verge', d: box(0, 0, 920, 600) },
-    { kind: 'tarmac', d: 'M30 14h860a10 10 0 0 1 10 10v492a10 10 0 0 1-10 10H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10z' },
-    { kind: 'road', d: box(0, 544, 920, 48) },
+    { kind: 'verge', d: box(0, -162, 970, 762) },
+    { kind: 'tarmac', d: `M20 516${FENCE}H30a10 10 0 0 1-10-10z` },
+    { kind: 'road', d: box(0, 544, 970, 48) },
     { kind: 'tarmac', d: box(74, 524, 44, 22) },
-    { kind: 'fence', d: 'M74 526H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10h860a10 10 0 0 1 10 10v492a10 10 0 0 1-10 10H118' },
-    { kind: 'kerb', d: 'M0 544H74M118 544H920M0 592H920' },
-    { kind: 'lane', d: 'M96 524V78H872V450H96' },
+    { kind: 'fence', d: `M74 526H30a10 10 0 0 1-10-10${FENCE}H118` },
+    { kind: 'kerb', d: 'M0 544H74M118 544H970M0 592H970' },
+    { kind: 'lane', d: 'M96 524V10H918V450H96M96 78H918' },
     { kind: 'marking', d: box(392, 478, 136, 28) },
-    { kind: 'shadow', d: box(158, 194, 678, 158) },
-    { kind: 'roof', d: box(150, 186, 678, 158) },
-    { kind: 'ridge', d: 'M150 265H770M270 265V344M438 265V344M718 265V344M494 186V265M662 186V265M770 186V344' },
-    ...bays.map((b) => ({ kind: 'shutter' as const, d: box(b.x - 16, b.heading === 'S' ? 337 : 186, 32, 7) })),
-    { kind: 'shutter', d: box(821, 249, 7, 32) },
+    { kind: 'shadow', d: box(136, 194, 750, 158) },
+    { kind: 'roof', d: box(128, 186, 750, 158) },
+    { kind: 'shadow', d: box(136, -138, 750, 48) },
+    { kind: 'roof', d: box(128, -146, 750, 48) },
+    { kind: 'ridge', d: 'M128 265H878M228 265V344M628 265V344M728 265V344M478 186V265M678 186V265' },
+    ...bays.map((b) => ({ kind: 'shutter' as const, d: box(b.x - 15, b.heading === 'S' ? b.y - 9 : b.y + 2, 30, 7) })),
+    { kind: 'shutter', d: box(788, 337, 30, 7) },
     { kind: 'shadow', d: box(39, 503, 34, 20) },
     { kind: 'roof', d: box(34, 498, 34, 20) },
   ],
   labels: [
-    ...bays.map((b) => ({ kind: 'bay' as const, text: b.name, short: b.name.slice(4), x: b.x, y: b.heading === 'S' ? 328 : 210 })),
-    { kind: 'zone', text: 'Packaging', x: 210, y: 300 },
-    { kind: 'zone', text: 'Goods In', x: 354, y: 300 },
-    { kind: 'zone', text: 'Main', x: 578, y: 300 },
-    { kind: 'zone', text: 'Flowers', x: 744, y: 300 },
-    { kind: 'zone', text: 'Dispatch', x: 322, y: 240 },
+    ...bays.map((b) => ({ kind: 'bay' as const, text: b.name, short: b.name.slice(4), x: b.x, y: b.heading === 'S' ? b.y - 17 : b.y + 26 })),
+    { kind: 'zone', text: 'Goods In', x: 503, y: -130 },
+    { kind: 'zone', text: 'Packaging', x: 178, y: 300 },
+    { kind: 'zone', text: 'Main', x: 428, y: 300 },
+    { kind: 'zone', text: 'Flowers', x: 678, y: 300 },
+    { kind: 'zone', text: 'Parcels', x: 803, y: 300 },
+    { kind: 'zone', text: 'Dispatch', x: 303, y: 240 },
     { kind: 'zone', text: 'Empties', x: 578, y: 240 },
-    { kind: 'zone', text: 'Packaging', x: 716, y: 240 },
-    { kind: 'zone', text: 'Parcels', x: 798, y: 269 },
+    { kind: 'zone', text: 'Packaging', x: 778, y: 240 },
     { kind: 'ground', text: 'Gatehouse', x: 51, y: 490 },
-    { kind: 'ground', text: 'Rear yard', x: 372, y: 28 },
-    { kind: 'ground', text: 'Recycling', x: 178, y: 28 },
-    { kind: 'ground', text: 'Opposite Bay 14', x: 761, y: 28 },
+    { kind: 'ground', text: 'Rear yard', x: 574, y: 50 },
+    { kind: 'ground', text: 'Recycling', x: 262, y: 50 },
+    { kind: 'ground', text: 'Opposite Bay 14', x: 670, y: 50 },
     { kind: 'ground', text: 'Holding area', x: 245, y: 519 },
     { kind: 'ground', text: 'No bay yet', x: 460, y: 519 },
   ],
-  entrance: [[920, 568], [96, 568]],
+  entrance: [[970, 568], [96, 568]],
   barrier: 'M76 534h40',
   exit: [[96, 568], [-80, 568]],
   lanes: [
-    [[96, 450], [96, 78], [872, 78], [872, 450], [96, 450]],
-    [[132, 50], [240, 50], [240, 78]],
-    [[272, 50], [500, 50], [500, 78]],
-    [[692, 50], [850, 50], [850, 78]],
+    [[96, 450], [96, 78], [918, 78], [918, 450], [96, 450]],
+    [[96, 78], [96, 10], [918, 10], [918, 78]],
+    [[132, 46], [240, 46], [240, 78]],
+    [[330, 46], [556, 46], [556, 78]],
+    [[734, 46], [892, 46], [892, 78]],
+    [[738, 378], [884, 378], [884, 450]],
     [[132, 492], [376, 492], [376, 450]],
     [[376, 492], [540, 492], [540, 450]],
   ],
@@ -334,7 +350,7 @@ export const SAMPLE_SITE: SiteContent = {
   calls: { team: 'Yardman', attempts: 3, waitSeconds: 20, fallback: { BLUE_PALLETS: 'Holding area', WHITE_PALLETS: 'Rear yard' } },
   handoverChecks: ['Radios charged and on their stands', 'Printer has paper', 'Pre-printed forms topped up', 'Gate keys counted', 'Floor clean and dry'],
   longStayMinutes: 90,
-  rulesVersion: 'sample 2.0',
+  rulesVersion: 'sample 2.1',
   rulesDate: '2026-12-27',
   rules,
   notes,
@@ -364,6 +380,7 @@ export const SAMPLE_SITE: SiteContent = {
     BAY_14: 'Bay 14',
     OPPOSITE_14: 'Opposite Bay 14',
     BAY_18: 'Bay 18',
+    BAY_42: 'Bay 42, round the back',
     PARCEL_DESK: 'Parcel Desk, beside Bay 12',
     RECYCLING_AREA: 'Recycling area, yard',
   },
@@ -404,6 +421,7 @@ export const SAMPLE_SITE: SiteContent = {
       'If the lorry is early, call Dispatch before turning it away.',
     ] },
     { id: 'deliveries', title: 'Deliveries', lines: [
+      'Ordinary deliveries and fresh flowers go to Bay 42, right round the back.',
       'Deliveries use the trailer number as the reference. There is no separate job number.',
       'A van or rigid has no trailer number. Use the number on the delivery note.',
       'Packaging and empties go straight to their bay: Bay 1, Bay 14 or Bay 18. The Bay guide has the full list.',

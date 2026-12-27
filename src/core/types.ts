@@ -87,6 +87,8 @@ export interface Place {
 export interface YardPlan {
   width: number;
   height: number;
+  /** Where the plan starts from the top, when it is not 0. */
+  top?: number;
   /** Shapes drawn back to front. The kind picks the paint. */
   shapes: { kind: 'verge' | 'tarmac' | 'road' | 'fence' | 'kerb' | 'lane' | 'marking' | 'shadow' | 'roof' | 'ridge' | 'shutter'; d: string }[];
   /** Text on the plan. A short form is used on small plans. */
@@ -432,7 +434,7 @@ export interface BayGuideRow {
   note: string;
 }
 export interface State {
-  schema: 7;
+  schema: 8;
   seq: number;
   visits: Visit[];
   activities: Activity[];
