@@ -3,7 +3,7 @@ import { SAMPLE_SITE } from '../src/content/sample-site';
 import { evaluate } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
-import { bayGuide } from '../src/core/guide';
+import { bayGuide, usualLoads } from '../src/core/guide';
 import { driveTo, Pose, TURN } from '../src/core/drive';
 import { placeFor } from '../src/core/places';
 import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
@@ -35,7 +35,7 @@ const code = (work: () => unknown) => {
   }
   return 'OK';
 };
-const parcels: Draft = { ...emptyDraft('COLLECTING', 'PARCELS'), trailer: 'VAN', reference: 'PARCELS', depot: 'PARCEL DESK', reportingPoint: 'Parcel Desk, beside Bay 9' };
+const parcels: Draft = { ...emptyDraft('COLLECTING', 'PARCELS'), trailer: 'VAN', reference: 'PARCELS', depot: 'PARCEL DESK', reportingPoint: 'Parcel Desk, beside Bay 12' };
 const van = (over: Partial<NewVisit> = {}): NewVisit => ({
   requestId: crypto.randomUUID(), registration: 'demo 1', registrationChecked: true, vehicle: 'VAN', company: 'Bramble Couriers', drafts: [parcels], ...over,
 });
@@ -54,45 +54,52 @@ describe('rules', () => {
     expect(e.fields.reference).toMatchObject({ kind: 'DRIVER', value: '' });
     expect(e.fields.reportingPoint).toMatchObject({ kind: 'ADVICE', value: '' });
   });
-  it('unsettled values stay empty', () => {
-    const e = ev('Tidewell Nurseries', 'ARTIC', 'DELIVERING', 'PLANTS', 'T1');
+  it('a rule that is not settled leaves its value empty and never guesses', () => {
+    const rules = SAMPLE_SITE.rules.map((r) => (r.id === 'S09' ? { ...r, fields: { ...r.fields, depot: { value: null, status: 'PENDING' as const }, reportingPoint: { value: null, status: 'PENDING' as const } } } : r));
+    const site = { ...SAMPLE_SITE, rules };
+    const e = evaluate(site, { company: 'X', vehicle: 'ARTIC', purpose: 'DELIVERING', goods: 'BUCKETS', trailer: 'T1' });
     expect(e.fields.depot).toMatchObject({ kind: 'PENDING', value: '' });
     expect(e.fields.reportingPoint).toMatchObject({ kind: 'PENDING', value: '' });
-    expect(ev('Quickfern', 'VAN', 'DELIVERING', 'PARCELS').fields.reference.value).toBe('');
+    expect(bayGuide(site).find((x) => x.ruleId === 'S09')).toMatchObject({ kind: 'OPEN', sendTo: 'the Yardman', place: '' });
   });
-  it('similar goods keep separate routes', () => {
-    expect(ev('X', 'ARTIC', 'DELIVERING', 'PACKING', 'T1').ruleId).toBe('S05');
-    expect(ev('X', 'ARTIC', 'DELIVERING', 'CRATES', 'T1').ruleId).toBe('S07');
+  it('sends each load to the bay on the sign', () => {
+    const at = (goods: string) => ev('X', 'ARTIC', 'DELIVERING', goods, 'T1').fields.reportingPoint.value;
+    for (const g of ['PACKAGING', 'PROCONAS_FERNLEIGH', 'DOLLIES']) expect(at(g), g).toBe('Bay 1');
+    expect(at('PACKAGING_OTHER')).toBe('Bay 14');
+    expect(at('TRAYS_COLDWATER')).toBe('Opposite Bay 14');
+    for (const g of ['BUCKETS', 'PROCONAS_COLDWATER', 'TRAYS_MERROW', 'Q_BOXES']) expect(at(g), g).toBe('Bay 18');
+    const blue = ev('X', 'ARTIC', 'COLLECTING', 'BLUE_PALLETS', 'T1').fields.reportingPoint;
+    expect(blue).toMatchObject({ kind: 'ADVICE', value: '' });
+    expect(blue.note).toContain('Bay 24 or Bay 10');
   });
   it('a company alone never chooses the route', () => {
     expect(ev('Kestrel Lane', 'ARTIC', 'COLLECTING', 'STANDARD').ruleId).toBe('S01');
-    expect(ev('Kestrel Lane', 'VAN', 'COLLECTING', 'STANDARD').ruleId).toBe('S12');
+    expect(ev('Kestrel Lane', 'VAN', 'COLLECTING', 'STANDARD').ruleId).toBe('S21');
   });
   it('a fixed company route with the wrong load, purpose or vehicle goes to a person', () => {
-    expect(ev('Bramble Couriers', 'VAN', 'COLLECTING', 'PARCELS').ruleId).toBe('S08');
-    for (const e of [ev('Bramble Couriers', 'VAN', 'COLLECTING', 'STANDARD'), ev('Bramble Couriers', 'VAN', 'DELIVERING', 'PARCELS'), ev('Larkspur', 'ARTIC', 'COLLECTING', 'PLANTS')]) {
+    expect(ev('Bramble Couriers', 'VAN', 'COLLECTING', 'PARCELS').ruleId).toBe('S19');
+    for (const e of [ev('Bramble Couriers', 'VAN', 'COLLECTING', 'STANDARD'), ev('Bramble Couriers', 'VAN', 'DELIVERING', 'PARCELS'), ev('Larkspur', 'ARTIC', 'COLLECTING', 'FLOWERS')]) {
       expect(e.outcome).toBe('REVIEW');
       expect(e.candidates.length).toBeGreaterThan(0);
     }
   });
   it('unknown loads and pallet colours must be clarified', () => {
     expect(ev('Nobody', 'VAN', 'DELIVERING', 'UNKNOWN')).toMatchObject({ outcome: 'REVIEW', clarify: expect.any(String) });
-    expect(ev('Pinder', 'ARTIC', 'COLLECTING', 'PALLETS_UNSURE').clarify).toContain('green or grey');
+    expect(ev('Pinder', 'ARTIC', 'COLLECTING', 'PALLETS_UNSURE').clarify).toContain('blue or white');
   });
   it('a delivery-only load cannot be collected', () => {
-    expect(ev('X', 'ARTIC', 'COLLECTING', 'CRATES')).toMatchObject({ outcome: 'REVIEW', clarify: expect.any(String) });
+    expect(ev('X', 'ARTIC', 'COLLECTING', 'BUCKETS')).toMatchObject({ outcome: 'REVIEW', clarify: expect.any(String) });
   });
   it('a misspelt company is not matched to a fixed route', () => {
     expect(ev('Brambel Couriers', 'VAN', 'COLLECTING', 'PARCELS').ruleId).toBeNull();
   });
-  it('a rigid has no trailer entry until someone says what it is', () => {
-    expect(ev('Larkspur Plants', 'RIGID', 'COLLECTING', 'PLANTS').fields.trailer.kind).toBe('PENDING');
-    expect(ev('X', 'RIGID', 'DELIVERING', 'PACKING', 'RIGID').fields.reference.kind).toBe('PENDING');
+  it('a rigid is entered as RIGID, and its delivery uses the delivery note number', () => {
+    expect(ev('Larkspur Flowers', 'RIGID', 'COLLECTING', 'FLOWERS').fields.trailer).toMatchObject({ kind: 'SUGGESTED', value: 'RIGID' });
+    expect(ev('X', 'RIGID', 'DELIVERING', 'PACKAGING', 'RIGID').fields.reference).toMatchObject({ kind: 'DRIVER', value: '' });
   });
-  it('every rule field, note, point and question reference resolves', () => {
+  it('every rule field, note and point resolves', () => {
     for (const r of SAMPLE_SITE.rules) {
       expect(SAMPLE_SITE.notes[r.id], r.id).toBeDefined();
-      for (const q of r.questionIds ?? []) expect(SAMPLE_SITE.questions.some((x) => x.id === q), q).toBe(true);
       const p = r.fields.reportingPoint;
       if (p?.value && p.status === 'CONFIRMED' && !p.value.endsWith('_DIRECTION')) expect(SAMPLE_SITE.points[p.value], p.value).toBeDefined();
     }
@@ -116,7 +123,7 @@ describe('arrivals', () => {
   it('collecting and delivering makes two entries with unloading first', () => {
     const v = app.createVisit(van({ vehicle: 'ARTIC', company: 'Northwell', drafts: [
       { ...emptyDraft('COLLECTING', 'STANDARD'), trailer: 'T9' },
-      { ...emptyDraft('DELIVERING', 'CRATES'), trailer: 'T9', reference: 'T9', depot: 'YARD', reportingPoint: 'Rear yard' },
+      { ...emptyDraft('DELIVERING', 'BUCKETS'), trailer: 'T9', reference: 'T9', depot: 'YARD', reportingPoint: 'Bay 18' },
     ] }));
     expect(v.activities.map((a) => [a.purpose, a.status])).toEqual([['DELIVERING', 'BOOKED'], ['COLLECTING', 'AWAITING']]);
     expect(app.confirmEntry(v.id, v.rowVersion).status).toBe('ON_SITE');
@@ -181,7 +188,7 @@ describe('departures', () => {
 });
 
 describe('radio calls', () => {
-  const pallets = () => app.createVisit(van({ vehicle: 'ARTIC', company: 'Pinder', drafts: [{ ...emptyDraft('COLLECTING', 'GREEN_PALLETS'), trailer: 'P1', reference: 'GREEN PALLET', depot: 'YARD', acks: [0] }] }));
+  const pallets = () => app.createVisit(van({ vehicle: 'ARTIC', company: 'Pinder', drafts: [{ ...emptyDraft('COLLECTING', 'BLUE_PALLETS'), trailer: 'P1', reference: 'BLUE PALLET', depot: 'YARD', acks: [0] }] }));
   const wait = (s: number) => (clock = new Date(Date.parse(clock) + s * 1000).toISOString());
   it('offers the fallback only after three full unanswered calls', () => {
     const v = pallets();
@@ -194,7 +201,7 @@ describe('radio calls', () => {
       wait(20);
       app.endCall(c.id, 'NO_ANSWER');
     }
-    expect(app.useFallback(a, v.rowVersion).activities[0]).toMatchObject({ status: 'BOOKED', reportingPoint: 'Rear yard' });
+    expect(app.useFallback(a, v.rowVersion).activities[0]).toMatchObject({ status: 'BOOKED', reportingPoint: 'Holding area' });
   });
   it('an answer ends the count', () => {
     const a = pallets().activities[0].id;
@@ -227,12 +234,12 @@ describe('emergency and handover', () => {
 
 describe('yard plan', () => {
   it('finds the right place from what an officer typed', () => {
-    expect(placeFor(SAMPLE_SITE, 'Bay 12')?.name).toBe('Bay 12');
+    expect(placeFor(SAMPLE_SITE, 'Bay 14')?.name).toBe('Bay 14');
     expect(placeFor(SAMPLE_SITE, 'bay 3, chilled store')?.name).toBe('Bay 3');
-    expect(placeFor(SAMPLE_SITE, 'Front of Bay 8')?.name).toBe('Front of Bay 8');
-    expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Bay 9')?.name).toBe('Parcel Desk');
-    expect(placeFor(SAMPLE_SITE, 'Bay 10')).toBeUndefined();
-    for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= 866 && p.route.at(-1)![1] <= 486, p.name).toBe(true);
+    expect(placeFor(SAMPLE_SITE, 'opposite bay 14')?.name).toBe('Opposite Bay 14');
+    expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Bay 12')?.name).toBe('Parcel Desk');
+    expect(placeFor(SAMPLE_SITE, 'Bay 25')).toBeUndefined();
+    for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= SAMPLE_SITE.yard.width && p.route.at(-1)![1] <= SAMPLE_SITE.yard.height, p.name).toBe(true);
   });
   it('can draw every route the rules suggest', () => {
     for (const p of [...Object.values(SAMPLE_SITE.points), ...Object.values(SAMPLE_SITE.calls.fallback)]) expect(placeFor(SAMPLE_SITE, p), p).toBeDefined();
@@ -251,9 +258,9 @@ describe('records', () => {
   });
   it('a rule change leaves old bookings as they were', () => {
     const v = app.createVisit(van());
-    const newer = { ...SAMPLE_SITE, rulesVersion: 'sample 2.0', rules: SAMPLE_SITE.rules.filter((r) => r.id !== 'S08') };
+    const newer = { ...SAMPLE_SITE, rulesVersion: 'sample 3.0', rules: SAMPLE_SITE.rules.filter((r) => r.id !== 'S19') };
     const later = new Gatehouse(newer, storage, () => ({ id: 'u', name: 'Test', role }), () => clock);
-    expect(later.visit(v.id)!.activities[0].snapshot.evaluation).toMatchObject({ ruleId: 'S08', rulesVersion: 'sample 1.0' });
+    expect(later.visit(v.id)!.activities[0].snapshot.evaluation).toMatchObject({ ruleId: 'S19', rulesVersion: 'sample 2.0' });
   });
   it('text is safe in spreadsheets and times are UK local', () => {
     expect(csvCell('=1+1')).toBe(`"'=1+1"`);
@@ -264,9 +271,9 @@ describe('records', () => {
   it('the dummy data seeds cleanly', () => {
     seed(SAMPLE_SITE, storage, new Date(clock));
     app = open();
-    expect(app.traffic()).toHaveLength(46);
-    expect(app.summary()).toMatchObject({ onSite: 6, atGate: 3 });
-    expect(app.onSiteSeries(12).at(-1)!.count).toBe(6);
+    expect(app.traffic()).toHaveLength(47);
+    expect(app.summary()).toMatchObject({ onSite: 7, atGate: 3 });
+    expect(app.onSiteSeries(12).at(-1)!.count).toBe(7);
     expect(app.turnaround().length).toBeGreaterThan(5);
     expect(app.traffic({ status: 'CLOSED' }).every((r) => r.activity.status === 'COMPLETED')).toBe(true);
   });
@@ -451,18 +458,19 @@ describe('bay guide', () => {
     }
   });
   it('names the bay where the rule is settled, and finds it on the yard plan', () => {
-    expect(line('S03')).toMatchObject({ kind: 'BAY', purpose: 'DELIVERING', sendTo: 'Bay 3, chilled store', place: 'Bay 3', who: '' });
-    expect(line('S08')).toMatchObject({ kind: 'BAY', sendTo: 'Parcel Desk, beside Bay 9', place: 'Parcel Desk', who: 'Vans, Bramble Couriers only' });
+    expect(line('S09')).toMatchObject({ kind: 'BAY', purpose: 'DELIVERING', sendTo: 'Bay 18', place: 'Bay 18', who: '' });
+    expect(line('S19')).toMatchObject({ kind: 'BAY', sendTo: 'Parcel Desk, beside Bay 12', place: 'Parcel Desk', who: 'Vans, Bramble Couriers only' });
+  });
+  it('says what a bay is usually for', () => {
+    expect(usualLoads(SAMPLE_SITE, 'Bay 18')).toBe('Buckets; Proconas, Coldwater; Trays, Merrow; Q boxes');
+    expect(usualLoads(SAMPLE_SITE, 'Bay 10')).toBe('Blue pallets');
+    expect(usualLoads(SAMPLE_SITE, 'Bay 9')).toBe('');
   });
   it('says who to call when a person names the place each time, with the fallback after unanswered calls', () => {
     expect(line('S01')).toMatchObject({ kind: 'CALL', sendTo: 'Dispatch', place: '' });
-    expect(line('S13')).toMatchObject({ kind: 'CALL', sendTo: 'the Yardman', place: 'Rear yard' });
+    expect(line('S13')).toMatchObject({ kind: 'CALL', sendTo: 'the Yardman', place: 'Holding area' });
     expect(line('S01').note).toBe('Dispatch names the bay each time. Keep the driver at the gatehouse until they answer.');
-    expect(line('S13').note).toBe('Hold the driver at the gatehouse and radio first. If 3 calls go unanswered, the fallback is Rear yard.');
-  });
-  it('never guesses a bay that is not settled', () => {
-    expect(line('S04')).toMatchObject({ kind: 'OPEN', sendTo: 'Goods In', place: '' });
-    expect(line('S02').note).toBe('Not settled yet. Ask each time and enter what they say. Bay 1 and Bay 2 have both been mentioned.');
+    expect(line('S13').note).toBe('Hold the driver at the gatehouse and radio first. It will be Bay 24 or Bay 10. If 3 calls go unanswered, the fallback is Holding area.');
   });
 });
 
@@ -526,7 +534,7 @@ describe('bays', () => {
     expect(bay('Parcel Desk').status).toBe('ALLOCATED');
     expect(code(() => give('CC3', 'Bay 2'))).toBe('INVALID');
     expect(give('CC3', 'Bay 2', { reason: 'Desk closed' }).activities[0]).toMatchObject({ status: 'BOOKED', overrideReason: 'Desk closed' });
-    expect(give('CC3', 'Parcel Desk', { reason: 'Open again' }).activities[0]).toMatchObject({ reportingPoint: 'Parcel Desk, beside Bay 9', overrideReason: '', status: 'BOOKED' });
+    expect(give('CC3', 'Parcel Desk', { reason: 'Open again' }).activities[0]).toMatchObject({ reportingPoint: 'Parcel Desk, beside Bay 12', overrideReason: '', status: 'BOOKED' });
     expect(app.visit(v.id)!.activities[0].sentAt).toBe(clock);
   });
   it('frees the bay when the vehicle leaves', () => {

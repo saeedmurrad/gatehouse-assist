@@ -14,7 +14,7 @@ const browserStorage: Storage = {
     try {
       const raw = localStorage.getItem(RECORDS);
       const state = raw ? (JSON.parse(raw) as State) : null;
-      return state?.schema === 6 ? state : null;
+      return state?.schema === 7 ? state : null;
     } catch {
       return null;
     }

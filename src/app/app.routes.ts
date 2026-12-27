@@ -25,7 +25,6 @@ export const routes: Routes = [
       { path: 'shift', title: 'Handover | Gatehouse Assist demo', loadComponent: () => import('./pages/shift').then((m) => m.Shift) },
       { path: 'emergency', title: 'Emergency | Gatehouse Assist demo', loadComponent: () => import('./pages/emergency').then((m) => m.Emergency) },
       { path: 'audit', title: 'Audit | Gatehouse Assist demo', loadComponent: () => import('./pages/audit').then((m) => m.Audit) },
-      { path: 'feedback', title: 'Feedback | Gatehouse Assist demo', loadComponent: () => import('./pages/feedback').then((m) => m.Feedback) },
     ],
   },
   { path: '**', redirectTo: '' },

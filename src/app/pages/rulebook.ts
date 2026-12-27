@@ -19,7 +19,7 @@ const FROM_DRIVER: Record<string, string> = {
   imports: [FormsModule, Icon, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Rulebook</h1><p>What to enter, where to send the driver and what to say. Sample rules, version {{ store.site.rulesVersion }}, not approved by any supervisor.</p></div></header>
+      <header class="pagehead"><div><h1>Rulebook</h1><p>What to enter, where to send the driver and what to say. Sample rules, version {{ store.site.rulesVersion }}.</p></div></header>
       <div class="row">
         <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="Search" placeholder="Search the rulebook" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /></div>
         <div class="chips">@for (t of tries; track t) { <button type="button" class="chip" [class.on]="query() === t" (click)="query.set(query() === t ? '' : t)">{{ t }}</button> }</div>
@@ -39,7 +39,6 @@ const FROM_DRIVER: Record<string, string> = {
                 <p class="muted small">{{ r.when }}</p>
                 <dl class="facts">@for (f of r.fields; track f[0]) { <div><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div> }</dl>
                 @for (a of r.rule.actions; track a.text) { <div class="say"><span class="who">{{ kinds[a.kind] }}</span><p>{{ say(a.text) }}</p></div> }
-                @for (q of r.questions; track q.id) { <p class="note wait"><b>Open question {{ q.id }}.</b> {{ q.text }}</p> }
               </div>
             </details>
           } @empty { <p class="empty">No route matches.</p> }</div>
@@ -61,7 +60,7 @@ const FROM_DRIVER: Record<string, string> = {
 export class Rulebook {
   protected readonly store = inject(Store);
   protected readonly query = signal('');
-  protected readonly tries = ['Pallets', 'Parcel Desk', 'Bay 5', 'Stamp', 'Printer', 'Emergency'];
+  protected readonly tries = ['Pallets', 'Parcel Desk', 'Bay 18', 'Stamp', 'Printer', 'Emergency'];
   protected readonly kinds: Record<string, string> = { radio: 'Say on the radio', driver: 'Say to the driver', require: 'Check', note: 'Note' };
   private readonly all = this.store.site.rules.map((rule) => this.describe(rule));
 
@@ -91,10 +90,9 @@ export class Rulebook {
       m.vehicleType && (m.vehicleType === 'VAN' ? 'Van' : 'Rigid'),
       m.companyAliases?.join(' or '),
     ].filter(Boolean).join(', ');
-    const questions = site.questions.filter((q) => rule.questionIds?.includes(q.id));
     return {
-      rule, icon: m.goods ? this.store.goodsIcon(m.goods) : m.vehicleType === 'VAN' && !m.companyAliases ? 'truck' : this.store.goodsIcon(note.compatibleGoods?.[0] ?? ''), title: note.title, why: note.why, when: `Applies to: ${when}`, fields, questions, pending: fields.some((f) => f[1].startsWith('Not settled')),
-      text: [note.title, note.why, when, ...fields.flat(), ...rule.actions.map((a) => a.text), ...questions.map((q) => q.text)].join(' '),
+      rule, icon: m.goods ? this.store.goodsIcon(m.goods) : m.vehicleType === 'VAN' && !m.companyAliases ? 'truck' : this.store.goodsIcon(note.compatibleGoods?.[0] ?? ''), title: note.title, why: note.why, when: `Applies to: ${when}`, fields, pending: fields.some((f) => f[1].startsWith('Not settled')),
+      text: [note.title, note.why, when, ...fields.flat(), ...rule.actions.map((a) => a.text)].join(' '),
     };
   }
 }

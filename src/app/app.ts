@@ -52,7 +52,7 @@ import { Workbook } from './workbook';
           }
           <router-outlet />
         </main>
-        <footer class="demo-note no-print">Demo product. No data in it is real, and it is not for live use.</footer>
+        <footer class="demo-note no-print">Demo product. No data in it is real, and it is not for live use. @if (store.signedIn()) { <button type="button" class="linklike" (click)="restore()">Restore dummy data</button> }</footer>
       </div>
     </div>
     @if (store.signedIn() && !store.noticesShown() && hasNotices()) { <app-shift-notices /> }
@@ -79,7 +79,6 @@ export class App {
     { path: '/shift', icon: 'clipboard-check', label: 'Handover' },
     { path: '/records', icon: 'file-spreadsheet', label: 'Excel and PDF' },
     ...(this.store.role() === 'SUPERVISOR' ? [{ path: '/audit', icon: 'history', label: 'Audit' }] : []),
-    { path: '/feedback', icon: 'message-square', label: 'Feedback' },
   ]);
 
   constructor() {
@@ -87,6 +86,10 @@ export class App {
       document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
     });
     this.router.events.subscribe((e) => e instanceof NavigationEnd && this.menu.set(false));
+  }
+  protected restore() {
+    if (!confirm('Restore the dummy data? Everything signed in or out in this browser will be removed.')) return;
+    this.store.resetDemo();
   }
   protected logout() {
     this.store.logout();

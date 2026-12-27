@@ -73,7 +73,7 @@ const restrictionIn = (s: State, registration: string) => {
   const key = registrationKey(registration);
   return key ? s.notices.find((n) => n.registrationKey === key) : undefined;
 };
-const emptyState = (): State => ({ schema: 6, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {}, answers: {} });
+const emptyState = (): State => ({ schema: 7, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -146,9 +146,6 @@ export class Gatehouse {
   /** The latest events in words, for anyone on shift. The full audit trail stays with supervisors. */
   feed(count: number): Pick<AuditEvent, 'id' | 'at' | 'actor' | 'action' | 'summary' | 'visitId'>[] {
     return this.state.audit.slice(-count).reverse().map(({ id, at, actor, action, summary, visitId }) => ({ id, at, actor, action, summary, visitId }));
-  }
-  answers(): Record<string, string> {
-    return this.state.answers;
   }
   calls(activityId: string): Call[] {
     return this.state.calls.filter((c) => c.activityId === activityId);
@@ -803,7 +800,7 @@ export class Gatehouse {
     });
   }
 
-  /* ---------- Passes, feedback, export ---------- */
+  /* ---------- Passes and export ---------- */
   recordPass(activityId: string, result: Pass['result']): void {
     this.change((s) => {
       const activity = s.activities.find((a) => a.id === activityId);
@@ -812,9 +809,6 @@ export class Gatehouse {
       s.passes.push(pass);
       this.log(s, 'activity', activityId, activity.visitId, 'PASS', result === 'PRINTED' ? 'Pass printed' : 'Printer unavailable, manual form used', null, pass);
     });
-  }
-  saveAnswer(key: string, text: string): void {
-    this.change((s) => void (s.answers[key] = text));
   }
   /** Notes in the audit trail that records left the app. */
   recordExport(summary: string): void {

@@ -13,13 +13,26 @@ export function bayGuide(content: SiteContent): BayGuideRow[] {
   return content.rules.map((rule) => row(content, rule));
 }
 
+/** The kinds of load that report to a place, so a free bay can say what it is for. */
+export function usualLoads(content: SiteContent, place: string): string {
+  const names = bayGuide(content)
+    .filter((r) => (r.kind === 'BAY' ? r.place === place : r.either.includes(place)))
+    .map((r) => {
+      const { match } = content.rules.find((x) => x.id === r.ruleId)!;
+      return (content.goods.find((g) => g.code === match.goods)?.label ?? r.title);
+    });
+  return [...new Set(names)].join('; ');
+}
+
 function row(content: SiteContent, rule: Rule): BayGuideRow {
   const note = content.notes[rule.id];
   const ask = note?.ask ?? 'the office';
   const m = rule.match;
   const goods = content.goods.find((g) => g.code === (m.goods ?? note?.compatibleGoods?.[0]));
   const companies = (m.companyAliases ?? []).map(titled);
+  const either = note?.either ?? [];
   const base = {
+    either,
     ruleId: rule.id,
     title: note?.title ?? rule.id,
     icon: goods?.icon ?? 'truck',
@@ -37,7 +50,7 @@ function row(content: SiteContent, rule: Rule): BayGuideRow {
   if (point.value === 'YARD_DIRECTION') {
     const fallback = m.goods ? content.calls.fallback[m.goods] : undefined;
     const after = fallback ? ` If ${content.calls.attempts} calls go unanswered, the fallback is ${fallback}.` : '';
-    return { ...base, kind: 'CALL', sendTo: ask, place: fallback ? (placeFor(content, fallback)?.name ?? '') : '', note: `Hold the driver at the gatehouse and radio first.${after}` };
+    return { ...base, kind: 'CALL', sendTo: ask, place: fallback ? (placeFor(content, fallback)?.name ?? '') : '', note: `Hold the driver at the gatehouse and radio first.${either.length ? ` It will be ${either.join(' or ')}.` : ''}${after}` };
   }
   const sendTo = content.points[point.value] ?? point.value;
   return { ...base, kind: 'BAY', sendTo, place: placeFor(content, sendTo)?.name ?? '', note: note?.why ?? '' };

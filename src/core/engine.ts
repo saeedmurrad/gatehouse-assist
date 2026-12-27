@@ -103,7 +103,6 @@ function build(
     notes: actions
       .filter((a, i) => (a.kind === 'note' || a.kind === 'require') && !note?.acknowledge?.includes(i))
       .map((a) => a.text),
-    questionIds: rule?.questionIds ?? [],
     warnings,
     candidates,
   };
@@ -117,7 +116,8 @@ function field(
   ask: string,
   company: Company | undefined,
 ): FieldSuggestion {
-  const hint = rule ? content.notes[rule.id]?.hints?.[name] : undefined;
+  const ruleNote = rule ? content.notes[rule.id] : undefined;
+  const hint = ruleNote?.hints?.[name] ?? (name === 'reportingPoint' && ruleNote?.either ? `It will be ${ruleNote.either.join(' or ')}.` : undefined);
   const make = (kind: FieldSuggestion['kind'], note: string, value = '', options?: string[]): FieldSuggestion => ({
     kind,
     value,
@@ -128,17 +128,17 @@ function field(
   const spec = rule?.fields[name];
 
   if (name === 'trailer') {
-    if (spec?.value && spec.status === 'CONFIRMED') return make('SUGGESTED', 'Vans on this route use this entry.', spec.value);
+    if (spec?.value && spec.status === 'CONFIRMED') return make('SUGGESTED', 'There is no separate trailer, so the vehicle type goes here.', spec.value);
     if (input.vehicle === 'ARTIC') return make('DRIVER', 'Read it from the trailer.');
-    return pending('The entry for a vehicle with no separate trailer is not settled. Ask what to enter.');
+    return make('SUGGESTED', 'There is no separate trailer, so the vehicle type goes here.', input.vehicle === 'OTHER' ? 'NONE' : input.vehicle);
   }
   if (!spec || spec.value === null || spec.status !== 'CONFIRMED') return pending();
 
   switch (spec.value) {
     case 'TRAILER_NUMBER':
       return input.trailer && input.vehicle !== 'VAN' && input.vehicle !== 'RIGID'
-        ? make('SUGGESTED', 'Deliveries use the trailer number. Full or shortened format is still to be confirmed.', input.trailer)
-        : pending('Deliveries use the trailer number, and there is none here. Ask what to enter.');
+        ? make('SUGGESTED', 'Deliveries use the trailer number.', input.trailer)
+        : make('DRIVER', input.vehicle === 'ARTIC' ? 'Deliveries use the trailer number. Enter it here too.' : 'There is no trailer number, so use the number on the delivery note.');
     case 'JOB_NUMBER':
       return make('DRIVER', 'Ask the driver for the job number. Any length or format is accepted.');
     case 'PLANNED_DEPOT':

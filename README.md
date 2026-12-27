@@ -2,20 +2,20 @@
 
 **A demo product. No data in it is real.** It shows how a gatehouse could sign vehicles in and out with the route, the radio call and the paperwork check on screen.
 
-Every company, vehicle, bay, rule and script in it is invented. It is not for live use and must not be given real records.
+The example site is called Flower Company. Every haulier, customer, vehicle, person, reference and record in it is invented, and so is the building. It is not for live use and must not be given real records.
 
 ## What it does
 
 - Shows a plan of the yard with every vehicle drawn where it was sent, and the route to its bay.
 - Books vehicles in over four short steps, suggests the booking details and says why.
-- Leaves a value empty when the rule for it is not settled, and asks who gave the answer.
+- Never guesses a bay. Where a person has to name it, the officer calls, and the app records who answered.
 - Times radio calls. A fallback route is offered only after three calls go unanswered.
 - Makes two entries when a vehicle delivers and collects, with unloading first.
 - Books vehicles out only once each entry is dealt with. A missing stamp needs a recorded decision.
 - Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
 - Takes each haulier's daily collection plan from an Excel or CSV file, or pasted rows, in two layouts: a load sheet with a Load ID column and a depot day sheet with a Reference column.
 - Checks a job reference against the plan, on its own screen and inside Sign in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
-- Has a bay guide that says where each kind of load reports. It is made from the same rules Sign in uses, so the two cannot disagree, and it never suggests a bay that is not settled.
+- Has a bay guide that says where each kind of load reports. It is made from the same rules Sign in uses, so the two cannot disagree.
 - Shows live bays on a plan of the yard: free, allocated or in use, by which vehicle and since when. An officer allocates, moves or frees a bay, the vehicle is drawn driving to it, and a second vehicle for a taken bay is stopped until someone gives a reason. It shows where vehicles were sent and does not track them.
 - Passes instructions to the next officer. They appear at login and stay on the dashboard until marked done.
 - Offers quick tips beside the work and from the menu on every screen.
@@ -24,7 +24,7 @@ Every company, vehicle, bay, rule and script in it is invented. It is not for li
 - Shows the gatehouse notices to whoever logs in, keeps them on the dashboard and repeats them in Sign in at the step they apply to. A supervisor posts them and takes them down.
 - Holds a vehicle at the gate when a notice says it needs authorisation, until the officer records who gave it.
 - Records shift handovers against a short checklist.
-- Includes a dashboard, traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
+- Includes a dashboard, traffic register, printable gate pass, searchable rulebook and audit trail.
 
 It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle. Where a vehicle needs authorisation, it records the person who gave it.
 

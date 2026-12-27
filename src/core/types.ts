@@ -29,10 +29,11 @@ export interface Rule {
   fields: Partial<Record<FieldName, RuleField>>;
   actions: RuleAction[];
   source: string;
-  questionIds?: string[];
 }
 /** Presentation and safety notes that sit beside a rule. They never change the rule's own values. */
 export interface RuleNote {
+  /** The places it can be when a person chooses each time between a few. */
+  either?: string[];
   title: string;
   why: string;
   /** Indexes into rule.actions that the officer must tick before the entry is complete. */
@@ -55,10 +56,6 @@ export interface Company {
   aliases: string[];
   verified: boolean;
   hint?: string;
-}
-export interface Question {
-  id: string;
-  text: string;
 }
 export interface GuideSection {
   id: string;
@@ -150,7 +147,6 @@ export interface SiteContent {
   companies: Company[];
   unverifiedNames: string[];
   unverifiedNameNote: string;
-  questions: Question[];
   siteName: string;
   guide: GuideSection[];
   /** The notices the demo starts with. */
@@ -203,7 +199,6 @@ export interface Evaluation {
   driver: string[];
   radio: { text: string; channel?: number }[];
   notes: string[];
-  questionIds: string[];
   warnings: string[];
   candidates: { id: string; title: string }[];
 }
@@ -432,10 +427,12 @@ export interface BayGuideRow {
   sendTo: string;
   /** The name of the place on the yard plan, when there is one. */
   place: string;
+  /** The places to choose from, when the person called picks between a few. */
+  either: string[];
   note: string;
 }
 export interface State {
-  schema: 6;
+  schema: 7;
   seq: number;
   visits: Visit[];
   activities: Activity[];
@@ -450,7 +447,6 @@ export interface State {
   notices: Notice[];
   audit: AuditEvent[];
   requests: Record<string, string>;
-  answers: Record<string, string>;
 }
 export interface VisitView extends Visit {
   activities: Activity[];

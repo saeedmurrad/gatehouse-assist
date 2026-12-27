@@ -41,7 +41,7 @@ const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
                   </span>
                   @switch (r.kind) {
                     @case ('BAY') { <span class="sign"><b>{{ head(r.sendTo) }}</b>@if (tail(r.sendTo)) { <small>{{ tail(r.sendTo) }}</small> }</span> }
-                    @case ('CALL') { <span class="sign call"><b><app-icon name="phone" [size]="16" />Ask {{ r.sendTo }}</b>@if (r.place) { <small>fallback {{ r.place }}</small> }</span> }
+                    @case ('CALL') { <span class="sign call"><b><app-icon name="phone" [size]="16" />Ask {{ r.sendTo }}</b>@if (r.either.length) { <small class="strong">{{ r.either.join(' or ') }}</small> } @if (r.place) { <small>fallback {{ r.place }}</small> }</span> }
                     @default { <span class="sign open"><b>Not settled</b><small>ask {{ r.sendTo }}</small></span> }
                   }
                 </button>
@@ -113,7 +113,7 @@ export class BayGuide {
   protected readonly rows = computed(() => {
     const words = this.query().trim().toLowerCase().split(/\s+/).filter(Boolean);
     return this.all.filter((r) => {
-      const text = [r.title, r.who, r.sendTo, r.note, r.purpose ?? ''].join(' ').toLowerCase();
+      const text = [r.title, r.who, r.sendTo, ...r.either, r.note, r.purpose ?? ''].join(' ').toLowerCase();
       return (!this.way() || !r.purpose || r.purpose === this.way()) && words.every((w) => text.includes(w));
     });
   });

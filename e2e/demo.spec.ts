@@ -51,10 +51,10 @@ test('wrong password is refused and pages need a login', async ({ page }) => {
 test('opens with dummy records, a yard plan and who it is for', async ({ page }) => {
   await expect(page.getByText('only for Yusuf')).toHaveCount(0);
   await expect(page.getByText('Demo product. No data in it is real')).toBeVisible();
-  await page.getByRole('link', { name: /^QI23 NWH, Northwell Haulage, Sent to Rear yard/ }).click();
+  await page.getByRole('link', { name: /^QI23 NWH, Northwell Haulage, Sent to Bay 18/ }).click();
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
   await tab(page, 'Traffic');
-  await expect(page.getByText('46 entries')).toBeVisible();
+  await expect(page.getByText('47 entries')).toBeVisible();
   await page.getByLabel('Search').fill('QI23 NWB');
   await expect(page.getByText('4 entries')).toBeVisible();
   await page.getByRole('button', { name: 'Today' }).click();
@@ -93,7 +93,7 @@ test('a delivery and collection make two entries, and unknown values stay open',
   await vehicle(page, 'qi20 two', 'Artic', 'T-77');
   await page.getByLabel('Company').fill('Northwell Haulage');
   await page.getByRole('radio', { name: 'Both' }).check();
-  await load(page, 'delivering', 'Returned crates');
+  await load(page, 'delivering', 'Buckets');
   await load(page, 'collecting', 'Standard load');
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByLabel('Reference').first()).toHaveValue('T-77');
@@ -114,19 +114,19 @@ test('the fallback route appears only after three timed calls go unanswered', as
   await vehicle(page, 'qi20 pal', 'Artic', 'P-1');
   await page.getByLabel('Company').fill('Pinder Pallets');
   await page.getByRole('radio', { name: 'Collecting' }).check();
-  await load(page, 'collecting', 'Green pallets');
+  await load(page, 'collecting', 'Blue pallets');
   await page.getByRole('button', { name: 'Next' }).click();
-  await page.getByLabel(/Check the pallets are green/).check();
+  await page.getByLabel(/Check the pallets are blue/).check();
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Save, awaiting confirmation' }).click();
   for (const n of [1, 2, 3]) {
-    await expect(page.getByRole('button', { name: /Send to Rear yard/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Send to Holding area/ })).toHaveCount(0);
     await page.getByRole('button', { name: `I have made call ${n}` }).click();
     await expect(page.getByRole('button', { name: 'No answer' })).toBeDisabled();
     await page.clock.fastForward(21_000);
     await page.getByRole('button', { name: 'No answer' }).click();
   }
-  await page.getByRole('button', { name: 'Send to Rear yard' }).click();
+  await page.getByRole('button', { name: 'Send to Holding area' }).click();
   await expect(page.getByText('Booked', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm vehicle entered' })).toBeEnabled();
 });
@@ -297,14 +297,13 @@ test('a supervisor posts a notice and takes it down, and an officer cannot', asy
 
 test('the bay guide says where each load reports and never guesses', async ({ page }) => {
   await tab(page, 'Bay guide');
-  await expect(page.getByRole('button', { name: /^Chilled delivery/ })).toContainText('Bay 3');
-  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 3, chilled store');
-  await page.getByRole('button', { name: /^Green pallet collection/ }).click();
+  await expect(page.getByRole('button', { name: /^Buckets/ })).toContainText('Bay 18');
+  await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 1');
+  await page.getByRole('button', { name: /^Blue pallet collection/ }).click();
   const where = page.getByRole('complementary', { name: 'On the yard plan' });
   await expect(where).toContainText('Keep the driver here and ask the Yardman');
   await expect(where).toContainText('The dotted line is the fallback only. Use it after 3 unanswered calls, never before.');
-  await page.getByRole('button', { name: /^Garden plant delivery/ }).click();
-  await expect(where).toContainText('Not settled. Ask Goods In');
+  await expect(where).toContainText('It will be Bay 24 or Bay 10.');
   await page.getByLabel('What is on the lorry?').fill('parcel');
   await expect(page.getByRole('button', { name: /Couriers/ })).toHaveCount(2);
   await page.getByRole('button', { name: 'Collecting', exact: true }).click();
@@ -333,7 +332,7 @@ test('a blocked save says Not saved', async ({ page }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  const pages = { '': /, Yusuf$/, 'book-in': 'Sign in a vehicle', 'book-out': 'Sign out a vehicle', yard: 'Live bays', records: 'Excel and PDF', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./, feedback: /./ };
+  const pages = { '': /, Yusuf$/, 'book-in': 'Sign in a vehicle', 'book-out': 'Sign out a vehicle', yard: 'Live bays', records: 'Excel and PDF', plan: 'Daily plan', bays: 'Bay guide', notices: 'Notices', traffic: 'Traffic register', rulebook: 'Rulebook', shift: /./, emergency: /./, audit: /./ };
   for (const [path, heading] of Object.entries(pages)) {
     await page.goto(`./#/${path}`);
     // Wait for the page that was asked for, so the one before it is not measured twice.
@@ -354,6 +353,8 @@ test('a bay is allocated on the plan, moved and freed, and another window follow
   await other.addInitScript(() => sessionStorage.setItem('gatehouse-assist-notices', '1'));
   await other.goto('./#/yard');
   await expect(bayTile(other, 'Bay 6')).toContainText('Free');
+  // The browser slows a window that is behind another, so bring the working one forward.
+  await page.bringToFront();
 
   await page.getByRole('button', { name: 'Bay 6, free' }).click();
   await desk(page).getByRole('button', { name: /QI24 TDW/ }).click();
@@ -381,8 +382,8 @@ test('a bay is allocated on the plan, moved and freed, and another window follow
   await page.waitForTimeout(500);
   const during = await lorry.getAttribute('transform');
   expect(during).not.toBe(before);
-  expect(during).not.toBe('translate(620 232) rotate(90)');
-  await expect(lorry).toHaveAttribute('transform', 'translate(620 232) rotate(90)', { timeout: 8000 });
+  expect(during).not.toBe('translate(578 346) rotate(90)');
+  await expect(lorry).toHaveAttribute('transform', 'translate(578 346) rotate(90)', { timeout: 8000 });
   await expect(bayTile(other, 'Bay 8')).toContainText('In useQI21 KLG');
 
   await bayTile(page, 'Bay 8').click();
@@ -397,16 +398,16 @@ test('a bay is allocated on the plan, moved and freed, and another window follow
 test('two vehicles for one bay are stopped, and flagged if a person decides to share', async ({ page }) => {
   await tab(page, 'Live bays');
   await desk(page).getByRole('button', { name: /QI24 TDW/ }).click();
-  await desk(page).getByLabel('Send it to').selectOption('Bay 3');
-  await expect(desk(page).getByRole('alert')).toContainText('Bay 3 is in use by QI74 HVF.');
+  await desk(page).getByLabel('Send it to').selectOption('Bay 14');
+  await expect(desk(page).getByRole('alert')).toContainText('Bay 14 is in use by QI74 HVP.');
   await desk(page).getByRole('button', { name: 'Goods In' }).click();
-  await page.getByRole('button', { name: 'Allocate Bay 3' }).click();
+  await page.getByRole('button', { name: 'Allocate Bay 14' }).click();
   await expect(desk(page)).toContainText('Choose another bay, or say why both are going to it.');
   await desk(page).getByLabel('Why are both going there?').fill('First one leaves in five minutes');
-  await page.getByRole('button', { name: 'Allocate Bay 3' }).click();
-  await expect(bayTile(page, 'Bay 3')).toContainText('Two vehicles');
+  await page.getByRole('button', { name: 'Allocate Bay 14' }).click();
+  await expect(bayTile(page, 'Bay 14')).toContainText('Two vehicles');
   await tab(page, 'Dashboard');
-  await expect(page.getByText('Bay 3 has been given to QI74 HVF and QI24 TDW.')).toBeVisible();
+  await expect(page.getByText('Bay 14 has been given to QI74 HVP and QI24 TDW.')).toBeVisible();
 });
 
 test('the dashboard starts a sign in with the plate and finds a vehicle that is leaving', async ({ page }) => {
@@ -417,7 +418,7 @@ test('the dashboard starts a sign in with the plate and finds a vehicle that is 
   await page.getByLabel('Registration leaving').fill('qi74');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('I have checked this registration')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Harrow Vale Foods');
+  await expect(page.getByRole('main')).toContainText('Harrow Vale Packaging');
 });
 
 test('instructions pass to the next officer at login and stay until done', async ({ page }) => {
@@ -470,7 +471,7 @@ test('a linked Excel file is written again after each change, and a day exports 
   await expect(page.getByText(/Last saved/)).toBeVisible();
   const first = await cells();
   expect(first[0]).toEqual(['Date', 'Haulier', 'Reference', 'Depot', 'Registration', 'Trailer number', 'Time in', 'Time out', 'Collecting or delivering']);
-  expect(first).toHaveLength(47);
+  expect(first).toHaveLength(48);
   expect(first[1][0]).toBeInstanceOf(Date);
 
   await tab(page, 'Live bays');

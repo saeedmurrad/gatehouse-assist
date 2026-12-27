@@ -2,6 +2,7 @@ import { Component, computed, effect, ElementRef, inject, input, signal, untrack
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Gatehouse } from '../../core/gatehouse';
+import { usualLoads } from '../../core/guide';
 import { whereIs } from '../../core/places';
 import { BayState, VisitView } from '../../core/types';
 import { Store } from '../store';
@@ -94,7 +95,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
               @for (u of b.uses; track u.visit.id) {
                 <span class="use"><span class="plate">{{ u.visit.registration }}</span><span class="num muted small">{{ u.state === 'IN_USE' ? 'since' : 'given' }} {{ u.since | ukTime }}</span></span>
                 <span class="small co">{{ u.visit.company }}, {{ u.activity.purpose === 'COLLECTING' ? 'collecting' : 'delivering' }} {{ store.goods(u.activity.goods).toLowerCase() }}</span>
-              } @empty { <span class="muted small">Nothing allocated</span> }
+              } @empty { <span class="muted small">{{ usual.get(b.place.name) ? 'Usually: ' + usual.get(b.place.name) : 'Nothing allocated' }}</span> }
             </button>
           }
         </div>
@@ -134,6 +135,7 @@ export class YardPage {
   readonly visitParam = input<string>(undefined, { alias: 'visit' });
   protected readonly store = inject(Store);
   protected readonly names = NAMES;
+  protected readonly usual = new Map(this.store.site.places.map((p) => [p.name, usualLoads(this.store.site, p.name)]));
   private readonly screen = viewChild.required<ElementRef<HTMLElement>>('screen');
   protected readonly canFill = !!document.fullscreenEnabled;
 

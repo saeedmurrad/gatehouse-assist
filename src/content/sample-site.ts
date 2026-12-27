@@ -1,267 +1,171 @@
 import { DemoVisit, NoticeDraft, Place, Rule, RuleNote, SamplePlan, SiteContent, Tip, YardPlan, VehicleType } from '../core/types';
 
 /**
- * An invented site. Every company, bay, code, script and record here is made up for the demo.
+ * An example site, called Flower Company. The hauliers, customers, vehicles, people, references and records are made up.
  * A real site would supply its own approved version of this file, kept out of public repositories.
  */
-const LARKSPUR = ['LARKSPUR PLANTS', 'WILLOWMERE NURSERY'];
+const FLOWER_VANS = ['LARKSPUR FLOWERS', 'WILLOWMERE FLORISTS'];
+
+type Value = { value: string; status: 'CONFIRMED' };
+const set = (value: string): Value => ({ value, status: 'CONFIRMED' });
+
+/** A load that always goes to the same place: booked under the trailer number, sent straight there. */
+const straightTo = (id: string, goods: string, depot: string, point: string, say: string): Rule => ({
+  id,
+  match: { goods, purpose: 'DELIVERING' },
+  fields: { reference: set('TRAILER_NUMBER'), depot: set(depot), reportingPoint: set(point) },
+  actions: [{ kind: 'driver', text: say }],
+  source: 'Sample rule',
+});
+const pallets = (id: string, colour: 'blue' | 'white', purpose: 'COLLECTING' | 'DELIVERING', ask: string): Rule => ({
+  id,
+  match: { goods: `${colour.toUpperCase()}_PALLETS`, purpose },
+  fields: { reference: set(`${colour.toUpperCase()} PALLET`), depot: set('YARD'), reportingPoint: set('YARD_DIRECTION') },
+  actions: [
+    { kind: 'require', text: `Check the pallets are ${colour}, and whether the driver is collecting or delivering.` },
+    { kind: 'radio', text: `Gatehouse to Yardman, I have a lorry here with ${colour} pallets. ${ask}` },
+    { kind: 'driver', text: 'Please wait here while I ask the Yardman where to send you.' },
+  ],
+  source: 'Sample rule',
+});
 
 const rules: Rule[] = [
   {
     id: 'S01',
     match: { goods: 'STANDARD', purpose: 'COLLECTING' },
-    fields: {
-      reference: { value: 'JOB_NUMBER', status: 'CONFIRMED' },
-      depot: { value: 'PLANNED_DEPOT', status: 'CONFIRMED' },
-      reportingPoint: { value: 'OFFICE_DIRECTION', status: 'CONFIRMED' },
-    },
+    fields: { reference: set('JOB_NUMBER'), depot: set('PLANNED_DEPOT'), reportingPoint: set('OFFICE_DIRECTION') },
     actions: [
       { kind: 'radio', text: 'Gatehouse to Dispatch, I have a collection for {company}, job number {reference}. Which bay, please?' },
       { kind: 'driver', text: 'Please wait while I confirm your bay number.' },
     ],
     source: 'Sample rule',
-    questionIds: ['P1'],
   },
   {
     id: 'S02',
     match: { goods: 'STANDARD', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: 'TRAILER_NUMBER', status: 'CONFIRMED' },
-      depot: { value: 'GOODS IN', status: 'CONFIRMED' },
-      reportingPoint: { value: 'GOODS_IN_BAY', status: 'PENDING' },
-    },
-    actions: [{ kind: 'require', text: 'Confirm with the driver what is being delivered.' }],
+    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('OFFICE_DIRECTION') },
+    actions: [
+      { kind: 'require', text: 'Confirm with the driver what is being delivered.' },
+      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery from {company}. Which bay, please?' },
+      { kind: 'driver', text: 'Please wait while I confirm your bay number.' },
+    ],
     source: 'Sample rule',
-    questionIds: ['P2', 'P3'],
   },
   {
     id: 'S03',
-    match: { goods: 'CHILLED', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: 'TRAILER_NUMBER', status: 'CONFIRMED' },
-      depot: { value: 'CHILLED', status: 'CONFIRMED' },
-      reportingPoint: { value: 'BAY_3', status: 'CONFIRMED' },
-    },
-    actions: [{ kind: 'driver', text: 'Please report to Bay 3 for the chilled store.' }],
-    source: 'Sample rule',
-    questionIds: ['P2'],
-  },
-  {
-    id: 'S04',
-    match: { goods: 'PLANTS', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: 'TRAILER_NUMBER', status: 'CONFIRMED' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: null, status: 'PENDING' },
-    },
-    actions: [{ kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery of garden plants. Which depot and bay, please?' }],
-    source: 'Sample rule',
-    questionIds: ['P4'],
-  },
-  {
-    id: 'S05',
-    match: { goods: 'PACKING', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: 'TRAILER_NUMBER', status: 'CONFIRMED' },
-      depot: { value: 'PACKING', status: 'CONFIRMED' },
-      reportingPoint: { value: 'BAY_5', status: 'CONFIRMED' },
-    },
-    actions: [{ kind: 'driver', text: 'Please report to Bay 5 with the packing materials.' }],
-    source: 'Sample rule',
-    questionIds: ['P2'],
-  },
-  {
-    id: 'S06',
-    match: { goods: 'EVENT', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: null, status: 'PENDING' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: 'FRONT_BAY_8', status: 'CONFIRMED' },
-    },
+    match: { goods: 'FLOWERS', purpose: 'DELIVERING' },
+    fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('OFFICE_DIRECTION') },
     actions: [
-      { kind: 'driver', text: 'Please park in front of Bay 8 and wait for the forklift driver.' },
-      { kind: 'radio', text: 'Gatehouse to Yardman, event equipment is on its way to Bay 8. The driver will wait there for a forklift.' },
+      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery of fresh flowers from {company}. Which bay, please?' },
+      { kind: 'driver', text: 'Please keep your fridge on and wait while I confirm your bay number.' },
     ],
     source: 'Sample rule',
-    questionIds: ['P5'],
   },
-  {
-    id: 'S07',
-    match: { goods: 'CRATES', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: 'TRAILER_NUMBER', status: 'CONFIRMED' },
-      depot: { value: 'YARD', status: 'CONFIRMED' },
-      reportingPoint: { value: 'REAR_YARD', status: 'CONFIRMED' },
-    },
-    actions: [
-      { kind: 'radio', text: 'Gatehouse to Yardman, returned crates are coming round to the rear yard.', channel: 3 },
-      { kind: 'driver', text: 'Please drive round to the rear yard to unload.' },
-    ],
-    source: 'Sample rule',
-    questionIds: ['P2'],
-  },
-  {
-    id: 'S08',
-    match: { purpose: 'COLLECTING', vehicleType: 'VAN', companyAliases: ['BRAMBLE COURIERS'] },
-    fields: {
-      trailer: { value: 'VAN', status: 'CONFIRMED' },
-      reference: { value: 'PARCELS', status: 'CONFIRMED' },
-      depot: { value: 'PARCEL DESK', status: 'CONFIRMED' },
-      reportingPoint: { value: 'PARCEL_DESK', status: 'CONFIRMED' },
-    },
-    actions: [{ kind: 'driver', text: 'Please go straight to the Parcel Desk beside Bay 9.' }],
-    source: 'Sample rule',
-  },
-  {
-    id: 'S09',
-    match: { purpose: 'DELIVERING', vehicleType: 'VAN', companyAliases: ['QUICKFERN COURIERS'] },
-    fields: {
-      trailer: { value: 'VAN', status: 'CONFIRMED' },
-      reference: { value: null, status: 'PENDING' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: 'PARCEL_DESK', status: 'CONFIRMED' },
-    },
-    actions: [{ kind: 'driver', text: 'Please go straight to the Parcel Desk beside Bay 9.' }],
-    source: 'Sample rule',
-    questionIds: ['P6'],
-  },
+  straightTo('S04', 'PACKAGING', 'PACKAGING', 'BAY_1', 'Please report to Bay 1 with the flower packaging.'),
+  straightTo('S05', 'PROCONAS_FERNLEIGH', 'YARD', 'BAY_1', 'Please report to Bay 1 with the Fernleigh Proconas.'),
+  straightTo('S06', 'DOLLIES', 'YARD', 'BAY_1', 'Please report to Bay 1 with the dollies.'),
+  straightTo('S07', 'PACKAGING_OTHER', 'PACKAGING', 'BAY_14', 'Please report to Bay 14 with the packaging.'),
+  straightTo('S08', 'TRAYS_COLDWATER', 'YARD', 'OPPOSITE_14', 'Please park opposite Bay 14 with the Coldwater trays.'),
+  straightTo('S09', 'BUCKETS', 'YARD', 'BAY_18', 'Please report to Bay 18 with the buckets.'),
+  straightTo('S10', 'PROCONAS_COLDWATER', 'YARD', 'BAY_18', 'Please report to Bay 18 with the Coldwater Proconas.'),
+  straightTo('S11', 'TRAYS_MERROW', 'YARD', 'BAY_18', 'Please report to Bay 18 with the Merrow trays.'),
+  straightTo('S12', 'Q_BOXES', 'YARD', 'BAY_18', 'Please report to Bay 18 with the Q boxes.'),
+  pallets('S13', 'blue', 'COLLECTING', 'Is it Bay 24 or Bay 10, please?'),
+  pallets('S14', 'blue', 'DELIVERING', 'Is it Bay 24 or Bay 10, please?'),
+  pallets('S15', 'white', 'COLLECTING', 'Where should I send the driver, please?'),
+  pallets('S16', 'white', 'DELIVERING', 'Where should I send the driver, please?'),
   ...(['VAN', 'RIGID'] as VehicleType[]).map((vehicleType, i): Rule => ({
-    id: `S1${i}`,
-    match: { purpose: 'COLLECTING', vehicleType, companyAliases: LARKSPUR },
-    fields: {
-      ...(vehicleType === 'VAN' ? { trailer: { value: 'VAN', status: 'CONFIRMED' as const } } : {}),
-      reference: { value: 'DEPOT_OR_COMPANY', status: 'CONFIRMED' },
-      depot: { value: 'GARDEN', status: 'CONFIRMED' },
-      reportingPoint: { value: 'BAY_12', status: 'CONFIRMED' },
-    },
+    id: `S${17 + i}`,
+    match: { purpose: 'COLLECTING', vehicleType, companyAliases: FLOWER_VANS },
+    fields: { trailer: set(vehicleType), reference: set('DEPOT_OR_COMPANY'), depot: set('FLOWERS'), reportingPoint: set('BAY_12') },
     actions: [
-      { kind: 'require', text: 'Check the company is on the approved garden collection list.' },
-      { kind: 'driver', text: 'Please report to Bay 12 for your plant collection.' },
+      { kind: 'require', text: 'Check the company is on the approved flower collection list.' },
+      { kind: 'driver', text: 'Please report to Bay 12 for your flower collection.' },
     ],
     source: 'Sample rule',
-    questionIds: vehicleType === 'VAN' ? ['P7'] : ['P3', 'P7'],
+  })),
+  ...([['S19', 'COLLECTING', 'BRAMBLE COURIERS'], ['S20', 'DELIVERING', 'QUICKFERN COURIERS']] as const).map(([id, purpose, company]): Rule => ({
+    id,
+    match: { purpose, vehicleType: 'VAN', companyAliases: [company] },
+    fields: { trailer: set('VAN'), reference: set('PARCELS'), depot: set('PARCEL DESK'), reportingPoint: set('PARCEL_DESK') },
+    actions: [{ kind: 'driver', text: 'Please go straight to the Parcel Desk beside Bay 12.' }],
+    source: 'Sample rule',
   })),
   {
-    id: 'S12',
+    id: 'S21',
     match: { vehicleType: 'VAN' },
-    fields: {
-      reference: { value: null, status: 'PENDING' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: 'BAY_5', status: 'CONFIRMED' },
-    },
+    fields: { trailer: set('VAN'), reference: set('DEPOT_OR_COMPANY'), depot: set('PACKAGING'), reportingPoint: set('BAY_1') },
     actions: [
       { kind: 'require', text: 'Confirm this is an ordinary van with no special route.' },
-      { kind: 'driver', text: 'Please report to Bay 5.' },
+      { kind: 'driver', text: 'Please report to Bay 1.' },
     ],
     source: 'Sample rule',
-    questionIds: ['P3', 'P6'],
   },
   {
-    id: 'S13',
-    match: { goods: 'GREEN_PALLETS', purpose: 'COLLECTING' },
-    fields: {
-      reference: { value: 'GREEN PALLET', status: 'CONFIRMED' },
-      depot: { value: 'YARD', status: 'CONFIRMED' },
-      reportingPoint: { value: 'YARD_DIRECTION', status: 'CONFIRMED' },
-    },
-    actions: palletActions('green'),
-    source: 'Sample rule',
-  },
-  {
-    id: 'S14',
-    match: { goods: 'GREEN_PALLETS', purpose: 'DELIVERING' },
-    fields: {
-      reference: { value: null, status: 'PENDING' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: 'YARD_DIRECTION', status: 'CONFIRMED' },
-    },
-    actions: palletActions('green'),
-    source: 'Sample rule',
-    questionIds: ['P8'],
-  },
-  {
-    id: 'S15',
-    match: { goods: 'GREY_PALLETS' },
-    fields: {
-      reference: { value: null, status: 'PENDING' },
-      depot: { value: null, status: 'PENDING' },
-      reportingPoint: { value: 'YARD_DIRECTION', status: 'CONFIRMED' },
-    },
-    actions: palletActions('grey'),
-    source: 'Sample rule',
-    questionIds: ['P8'],
-  },
-  {
-    id: 'S16',
+    id: 'S22',
     match: { goods: 'WASTE', purpose: 'COLLECTING', companyAliases: ['GREENBARROW RECYCLING'] },
-    fields: {
-      reference: { value: 'WASTE', status: 'CONFIRMED' },
-      depot: { value: 'YARD', status: 'CONFIRMED' },
-      reportingPoint: { value: 'RECYCLING_AREA', status: 'CONFIRMED' },
-    },
+    fields: { reference: set('WASTE'), depot: set('YARD'), reportingPoint: set('RECYCLING_AREA') },
     actions: [
-      { kind: 'driver', text: 'Please go to the recycling bay in the yard.' },
+      { kind: 'driver', text: 'Please go to the recycling area in the yard.' },
       { kind: 'note', text: 'Sign out only when the vehicle has actually left. Nothing closes on a timer.' },
     ],
     source: 'Sample rule',
-    questionIds: ['P3'],
   },
 ];
 
-function palletActions(colour: string) {
-  return [
-    { kind: 'require', text: `Check the pallets are ${colour}, and whether the driver is collecting or delivering.` },
-    { kind: 'radio', text: `Gatehouse to Yardman, I have a lorry here with ${colour} pallets. Where should I send the driver, please?` },
-    { kind: 'driver', text: 'Please wait here while I ask the Yardman where to send you.' },
-  ];
-}
-
 const notes: Record<string, RuleNote> = {
   S01: { title: 'Standard collection', why: 'Standard collections use the job number, and Dispatch names the bay each time.', ask: 'Dispatch' },
-  S02: { title: 'Standard delivery', why: 'Ordinary deliveries are booked to Goods In under the trailer number.', ask: 'Goods In', acknowledge: [0], hints: { reportingPoint: 'Bay 1 and Bay 2 have both been mentioned.' } },
-  S03: { title: 'Chilled delivery', why: 'Chilled goods always go to the chilled store.', ask: 'Goods In' },
-  S04: { title: 'Garden plant delivery', why: 'Plants are delivered to more than one place, so the office decides.', ask: 'Goods In' },
-  S05: { title: 'Packing materials delivery', why: 'Boxes, boards and other packing materials go to Bay 5.', ask: 'Goods In' },
-  S06: { title: 'Event equipment delivery', why: 'Event equipment waits in front of Bay 8 for a forklift.', ask: 'Goods In' },
-  S07: { title: 'Returned crates delivery', why: 'Returned crates are unloaded in the rear yard, not at the packing bay.', ask: 'the Yardman' },
-  S08: { title: 'Bramble Couriers collection', why: 'Bramble Couriers vans collect from the Parcel Desk.', compatibleGoods: ['PARCELS'] },
-  S09: { title: 'Quickfern Couriers delivery', why: 'Quickfern Couriers vans deliver to the Parcel Desk. The booking codes are not settled.', ask: 'the Parcel Desk', compatibleGoods: ['PARCELS'] },
-  S10: { title: 'Garden collection by van', why: 'Approved plant companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['PLANTS'] },
-  S11: { title: 'Garden collection by rigid', why: 'Approved plant companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['PLANTS'], ask: 'Dispatch' },
-  S12: { title: 'Ordinary van', why: 'Vans with no special route report to Bay 5.', acknowledge: [0], ask: 'Dispatch' },
-  S13: { title: 'Green pallet collection', why: 'The Yardman decides where each pallet lorry goes.', acknowledge: [0], ask: 'the Yardman' },
-  S14: { title: 'Green pallet delivery', why: 'The Yardman decides where each pallet lorry goes. The booking codes are not settled.', acknowledge: [0], ask: 'the Yardman' },
-  S15: { title: 'Grey pallets', why: 'The Yardman decides where each pallet lorry goes. The booking codes are not settled.', acknowledge: [0], ask: 'the Yardman' },
-  S16: { title: 'Recycling collection', why: 'Greenbarrow Recycling collects waste from the yard.', ask: 'the Yardman' },
+  S02: { title: 'Standard delivery', why: 'Ordinary deliveries are booked to Goods In under the trailer number, and Goods In names the bay.', ask: 'Goods In', acknowledge: [0] },
+  S03: { title: 'Fresh flower delivery', why: 'Fresh flowers are booked to Goods In, who name the bay so the load stays cold.', ask: 'Goods In' },
+  S04: { title: 'Flower packaging', why: 'Sleeves, boxes, card and other flower packaging go to Bay 1.', ask: 'Goods In' },
+  S05: { title: 'Fernleigh Proconas', why: 'Proconas for Fernleigh go to Bay 1. Coldwater Proconas go to Bay 18, so ask which customer they are for.', ask: 'the Yardman' },
+  S06: { title: 'Dollies', why: 'Dollies go to Bay 1.', ask: 'the Yardman' },
+  S07: { title: 'Other packaging', why: 'Packaging that is not for flowers goes to Bay 14.', ask: 'Goods In' },
+  S08: { title: 'Coldwater trays', why: 'Coldwater trays are unloaded opposite Bay 14, not on the bay itself. Merrow trays go to Bay 18.', ask: 'the Yardman' },
+  S09: { title: 'Buckets', why: 'Buckets go to Bay 18.', ask: 'the Yardman' },
+  S10: { title: 'Coldwater Proconas', why: 'Proconas for Coldwater go to Bay 18. Fernleigh Proconas go to Bay 1, so ask which customer they are for.', ask: 'the Yardman' },
+  S11: { title: 'Merrow trays', why: 'Merrow trays go to Bay 18. Coldwater trays go opposite Bay 14.', ask: 'the Yardman' },
+  S12: { title: 'Q boxes', why: 'Q boxes go to Bay 18.', ask: 'the Yardman' },
+  S13: { title: 'Blue pallet collection', why: 'Blue pallets go to Bay 24 or Bay 10. Radio the Yardman first to check which.', acknowledge: [0], ask: 'the Yardman', either: ['Bay 24', 'Bay 10'] },
+  S14: { title: 'Blue pallet delivery', why: 'Blue pallets go to Bay 24 or Bay 10. Radio the Yardman first to check which.', acknowledge: [0], ask: 'the Yardman', either: ['Bay 24', 'Bay 10'] },
+  S15: { title: 'White pallet collection', why: 'The Yardman decides where each white pallet lorry goes.', acknowledge: [0], ask: 'the Yardman' },
+  S16: { title: 'White pallet delivery', why: 'The Yardman decides where each white pallet lorry goes.', acknowledge: [0], ask: 'the Yardman' },
+  S17: { title: 'Flower collection by van', why: 'Approved flower companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['FLOWERS'] },
+  S18: { title: 'Flower collection by rigid', why: 'Approved flower companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['FLOWERS'], ask: 'Dispatch' },
+  S19: { title: 'Bramble Couriers collection', why: 'Bramble Couriers vans collect from the Parcel Desk.', compatibleGoods: ['PARCELS'] },
+  S20: { title: 'Quickfern Couriers delivery', why: 'Quickfern Couriers vans deliver to the Parcel Desk.', compatibleGoods: ['PARCELS'] },
+  S21: { title: 'Ordinary van', why: 'Vans with no special route report to Bay 1.', acknowledge: [0], ask: 'Dispatch' },
+  S22: { title: 'Recycling collection', why: 'Greenbarrow Recycling collects waste from the yard.', ask: 'the Yardman' },
 };
 
 /* ---------- Dummy records ----------
  * UK plates in the current style never use the letters I or Q, so none of these can belong to a real vehicle. */
 const live: DemoVisit[] = [
-  { registration: 'QI24 TDW', vehicle: 'ARTIC', company: 'Tidewell Nurseries', minutesAgo: 4, activities: [{ purpose: 'DELIVERING', goods: 'PLANTS', trailer: 'TN-41' }] },
-  { registration: 'QI73 PND', vehicle: 'ARTIC', company: 'Pinder Pallets', minutesAgo: 9, activities: [{ purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-018', acks: [0] }] },
-  { registration: 'QI25 KSL', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 13, activities: [{ purpose: 'DELIVERING', goods: 'PACKING', trailer: 'KL-352' }] },
+  { registration: 'QI24 TDW', vehicle: 'RIGID', company: 'Tidewell Growers', minutesAgo: 4, activities: [{ purpose: 'DELIVERING', goods: 'FLOWERS', reference: 'TG-2041' }] },
+  { registration: 'QI73 PND', vehicle: 'ARTIC', company: 'Pinder Pallets', minutesAgo: 9, activities: [{ purpose: 'COLLECTING', goods: 'BLUE_PALLETS', trailer: 'PP-018', acks: [0] }] },
+  { registration: 'QI25 KSL', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 13, activities: [{ purpose: 'DELIVERING', goods: 'PACKAGING', trailer: 'KL-352' }] },
   { registration: 'QI22 BRM', vehicle: 'VAN', company: 'Bramble Couriers', minutesAgo: 21, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PARCELS' }] },
-  { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Plants', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }] },
+  { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Flowers', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'FLOWERS', acks: [0] }] },
   { registration: 'QI23 NWH', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 47, entered: true, activities: [
-    { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2207' },
+    { purpose: 'DELIVERING', goods: 'BUCKETS', trailer: 'NW-2207' },
     { purpose: 'COLLECTING', goods: 'STANDARD', reference: '0045126', depot: 'MAIN' },
   ] },
-  { registration: 'QI74 HVF', vehicle: 'ARTIC', company: 'Harrow Vale Foods', minutesAgo: 62, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0093' }] },
+  { registration: 'QI70 STB', vehicle: 'RIGID', company: 'Stonebeck Transport', minutesAgo: 53, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', reference: 'SB-611', depot: 'MAIN', reportingPoint: 'Bay 21', adviceFrom: 'Dispatch' }] },
+  { registration: 'QI74 HVP', vehicle: 'RIGID', company: 'Harrow Vale Packaging', minutesAgo: 62, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'PACKAGING_OTHER', reference: 'HV-0093' }] },
   { registration: 'QI21 KLG', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 71, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'KL-340', reference: '4466', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }] },
-  { registration: 'QI72 GBR', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 104, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE', trailer: 'RIGID', adviceFrom: 'Yardman', adviceNote: 'Use RIGID in the trailer box for now.' }] },
+  { registration: 'QI72 GBR', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 104, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE' }] },
 ];
 
 const closed: [string, VehicleType, string, number, DemoVisit['activities'][number]][] = [
-  ['QI24 KSA', 'ARTIC', 'Kestrel Lane Logistics', 41, { purpose: 'DELIVERING', goods: 'PACKING', trailer: 'KL-330' }],
+  ['QI24 KSA', 'ARTIC', 'Kestrel Lane Logistics', 41, { purpose: 'DELIVERING', goods: 'PROCONAS_FERNLEIGH', trailer: 'KL-330' }],
   ['QI22 BRA', 'VAN', 'Bramble Couriers', 12, { purpose: 'COLLECTING', goods: 'PARCELS' }],
   ['QI23 NWB', 'ARTIC', 'Northwell Haulage', 68, { purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'NW-2188', reference: '0045120', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }],
-  ['QI70 HVC', 'ARTIC', 'Harrow Vale Foods', 47, { purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0088' }],
-  ['QI25 QFN', 'VAN', 'Quickfern Couriers', 9, { purpose: 'DELIVERING', goods: 'PARCELS', reference: 'PARCELS', depot: 'PARCEL DESK', adviceFrom: 'Parcel Desk', adviceNote: 'Book it the same way as Bramble today.' }],
-  ['QI21 KSD', 'ARTIC', 'Kestrel Lane Logistics', 55, { purpose: 'DELIVERING', goods: 'STANDARD', trailer: 'KL-314', reportingPoint: 'Bay 2', adviceFrom: 'Goods In', acks: [0] }],
-  ['QI72 WLW', 'VAN', 'Willowmere Nursery', 23, { purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }],
-  ['QI73 PNE', 'ARTIC', 'Pinder Pallets', 36, { purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-022', reportingPoint: 'Rear yard', adviceFrom: 'Yardman', acks: [0] }],
-  ['QI24 NWF', 'ARTIC', 'Northwell Haulage', 31, { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2195' }],
+  ['QI70 HVC', 'RIGID', 'Harrow Vale Packaging', 47, { purpose: 'DELIVERING', goods: 'PACKAGING', reference: 'HV-0088' }],
+  ['QI25 QFN', 'VAN', 'Quickfern Couriers', 9, { purpose: 'DELIVERING', goods: 'PARCELS' }],
+  ['QI21 KSD', 'ARTIC', 'Kestrel Lane Logistics', 55, { purpose: 'DELIVERING', goods: 'Q_BOXES', trailer: 'KL-314' }],
+  ['QI72 WLW', 'VAN', 'Willowmere Florists', 23, { purpose: 'COLLECTING', goods: 'FLOWERS', acks: [0] }],
+  ['QI73 PNE', 'ARTIC', 'Pinder Pallets', 36, { purpose: 'COLLECTING', goods: 'BLUE_PALLETS', trailer: 'PP-022', reportingPoint: 'Bay 24', adviceFrom: 'Yardman', acks: [0] }],
+  ['QI71 TDC', 'RIGID', 'Tidewell Growers', 31, { purpose: 'DELIVERING', goods: 'FLOWERS', reference: 'TG-2033', reportingPoint: 'Bay 4', adviceFrom: 'Goods In' }],
 ];
 /** Closed visits through today and the three days before, with gaps and stays that vary. */
 const history: DemoVisit[] = [0, 1, 2, 3].flatMap((day) =>
@@ -308,75 +212,78 @@ const plans: SamplePlan[] = [
   },
 ];
 
-/* ---------- The yard, drawn on an 866 by 486 plan ----------
+/* ---------- The yard, drawn on a 920 by 600 plan ----------
  * Everything the plan shows is data: the outlines, the labels, the way in, and each place with its marked ground.
- * A real site swaps this block for its own drawing and the rest of the app is unchanged. This layout is invented. */
+ * A real site swaps this block for its own drawing and the rest of the app is unchanged. The building is invented. */
 const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
-const IN: [number, number][] = [[96, 420], [96, 336]];
-const BAY_X = (i: number) => 186 + i * 62;
-const bays: Place[] = Array.from({ length: 9 }, (_, i) => {
-  const x = BAY_X(i);
-  return { name: `Bay ${i + 1}`, x, y: 232, heading: 'S', route: [...IN, [x, 336], [x, 302]], single: true, pad: [x - 31, 232, 62, 66] };
+const GATE: [number, number] = [96, 534];
+const IN: [number, number][] = [GATE, [96, 450]];
+/** Bays 1 to 12 run left to right along the front. Bays 13 to 24 carry on round the back, right to left. */
+const bays: Place[] = Array.from({ length: 24 }, (_, i): Place => {
+  const front = i < 12;
+  const x = 186 + (front ? i : 23 - i) * 56;
+  return front
+    ? { name: `Bay ${i + 1}`, x, y: 346, heading: 'S', route: [...IN, [x, 450], [x, 416]], single: true, pad: [x - 28, 346, 56, 66] }
+    : { name: `Bay ${i + 1}`, x, y: 184, heading: 'N', route: [GATE, [96, 78], [x, 78], [x, 114]], single: true, pad: [x - 28, 118, 56, 66] };
 });
 const places: Place[] = [
   ...bays,
-  { name: 'Parcel Desk', x: 746, y: 232, heading: 'S', route: [...IN, [746, 336], [746, 270]], pad: [717, 232, 58, 66] },
-  { name: 'Bay 12', x: 782, y: 136, heading: 'E', route: [...IN, [822, 336], [822, 136], [816, 136]], single: true, pad: [782, 118, 62, 36] },
-  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [[96, 420], [96, 78], [248, 78], [248, 50], [272, 50]], pad: [262, 34, 220, 32] },
-  { name: 'Recycling area', x: 140, y: 50, heading: 'E', route: [[96, 420], [96, 78], [112, 78], [112, 50], [132, 50]], pad: [128, 34, 100, 32] },
-  { name: 'Front of Bay 8', x: 575, y: 378, heading: 'E', route: [...IN, [540, 336], [540, 378], [567, 378]], pad: [560, 364, 140, 28] },
-  { name: 'Holding area', x: 140, y: 378, heading: 'E', route: [...IN, [114, 336], [114, 378], [132, 378]], pad: [130, 364, 230, 28] },
+  { name: 'Opposite Bay 14', x: 700, y: 50, heading: 'E', route: [GATE, [96, 78], [672, 78], [672, 50], [692, 50]], pad: [686, 34, 150, 32] },
+  { name: 'Parcel Desk', x: 830, y: 265, heading: 'E', route: [...IN, [872, 450], [872, 265], [866, 265]], pad: [830, 247, 62, 36] },
+  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [GATE, [96, 78], [248, 78], [248, 50], [272, 50]], pad: [262, 34, 220, 32] },
+  { name: 'Recycling area', x: 140, y: 50, heading: 'E', route: [GATE, [96, 78], [112, 78], [112, 50], [132, 50]], pad: [128, 34, 100, 32] },
+  { name: 'Holding area', x: 140, y: 492, heading: 'E', route: [...IN, [114, 450], [114, 492], [132, 492]], pad: [130, 478, 230, 28] },
 ];
 const yard: YardPlan = {
-  width: 866,
-  height: 486,
+  width: 920,
+  height: 600,
   shapes: [
-    { kind: 'verge', d: box(0, 0, 866, 486) },
-    { kind: 'tarmac', d: 'M30 14h806a10 10 0 0 1 10 10v378a10 10 0 0 1-10 10H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10z' },
-    { kind: 'road', d: box(0, 430, 866, 48) },
-    { kind: 'tarmac', d: box(74, 410, 44, 22) },
-    { kind: 'fence', d: 'M74 412H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10h806a10 10 0 0 1 10 10v378a10 10 0 0 1-10 10H118' },
-    { kind: 'kerb', d: 'M0 430H74M118 430H866M0 478H866' },
-    { kind: 'lane', d: 'M96 410V78H822V336H96' },
-    { kind: 'marking', d: box(392, 364, 136, 28) },
-    { kind: 'shadow', d: box(158, 98, 630, 140) },
-    { kind: 'roof', d: box(150, 90, 630, 140) },
-    { kind: 'ridge', d: 'M150 160H713M279 90V230M403 90V230M465 90V230M713 90V230M713 176H780' },
-    ...bays.map((b) => ({ kind: 'shutter' as const, d: box(b.x - 16, 223, 32, 7) })),
-    { kind: 'shutter', d: box(730, 223, 32, 7) },
-    { kind: 'shutter', d: box(773, 120, 7, 32) },
-    { kind: 'shadow', d: box(39, 389, 34, 20) },
-    { kind: 'roof', d: box(34, 384, 34, 20) },
+    { kind: 'verge', d: box(0, 0, 920, 600) },
+    { kind: 'tarmac', d: 'M30 14h860a10 10 0 0 1 10 10v492a10 10 0 0 1-10 10H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10z' },
+    { kind: 'road', d: box(0, 544, 920, 48) },
+    { kind: 'tarmac', d: box(74, 524, 44, 22) },
+    { kind: 'fence', d: 'M74 526H30a10 10 0 0 1-10-10V24a10 10 0 0 1 10-10h860a10 10 0 0 1 10 10v492a10 10 0 0 1-10 10H118' },
+    { kind: 'kerb', d: 'M0 544H74M118 544H920M0 592H920' },
+    { kind: 'lane', d: 'M96 524V78H872V450H96' },
+    { kind: 'marking', d: box(392, 478, 136, 28) },
+    { kind: 'shadow', d: box(158, 194, 678, 158) },
+    { kind: 'roof', d: box(150, 186, 678, 158) },
+    { kind: 'ridge', d: 'M150 265H770M270 265V344M438 265V344M718 265V344M494 186V265M662 186V265M770 186V344' },
+    ...bays.map((b) => ({ kind: 'shutter' as const, d: box(b.x - 16, b.heading === 'S' ? 337 : 186, 32, 7) })),
+    { kind: 'shutter', d: box(821, 249, 7, 32) },
+    { kind: 'shadow', d: box(39, 503, 34, 20) },
+    { kind: 'roof', d: box(34, 498, 34, 20) },
   ],
   labels: [
-    ...bays.map((b) => ({ kind: 'bay' as const, text: b.name, short: b.name.slice(4), x: b.x, y: 214 })),
-    { kind: 'bay', text: 'Bay 12', short: '12', x: 744, y: 140, shortX: 760 },
-    { kind: 'zone', text: 'Goods in', x: 214, y: 130 },
-    { kind: 'zone', text: 'Chilled', x: 341, y: 130 },
-    { kind: 'zone', text: 'Packing', x: 434, y: 130 },
-    { kind: 'zone', text: 'Main', x: 589, y: 130 },
-    { kind: 'zone', text: 'Garden', x: 746, y: 112 },
-    { kind: 'zone', text: 'Parcel Desk', x: 746, y: 202 },
-    { kind: 'ground', text: 'Gatehouse', x: 51, y: 376 },
+    ...bays.map((b) => ({ kind: 'bay' as const, text: b.name, short: b.name.slice(4), x: b.x, y: b.heading === 'S' ? 328 : 210 })),
+    { kind: 'zone', text: 'Packaging', x: 210, y: 300 },
+    { kind: 'zone', text: 'Goods In', x: 354, y: 300 },
+    { kind: 'zone', text: 'Main', x: 578, y: 300 },
+    { kind: 'zone', text: 'Flowers', x: 744, y: 300 },
+    { kind: 'zone', text: 'Dispatch', x: 322, y: 240 },
+    { kind: 'zone', text: 'Empties', x: 578, y: 240 },
+    { kind: 'zone', text: 'Packaging', x: 716, y: 240 },
+    { kind: 'zone', text: 'Parcels', x: 798, y: 269 },
+    { kind: 'ground', text: 'Gatehouse', x: 51, y: 490 },
     { kind: 'ground', text: 'Rear yard', x: 372, y: 28 },
     { kind: 'ground', text: 'Recycling', x: 178, y: 28 },
-    { kind: 'ground', text: 'Holding area', x: 245, y: 405 },
-    { kind: 'ground', text: 'No bay yet', x: 460, y: 405 },
-    { kind: 'ground', text: 'Front of Bay 8', x: 630, y: 405 },
+    { kind: 'ground', text: 'Opposite Bay 14', x: 761, y: 28 },
+    { kind: 'ground', text: 'Holding area', x: 245, y: 519 },
+    { kind: 'ground', text: 'No bay yet', x: 460, y: 519 },
   ],
-  entrance: [[866, 454], [96, 454]],
-  barrier: 'M76 420h40',
-  exit: [[96, 454], [-80, 454]],
+  entrance: [[920, 568], [96, 568]],
+  barrier: 'M76 534h40',
+  exit: [[96, 568], [-80, 568]],
   lanes: [
-    [[96, 336], [96, 78], [822, 78], [822, 336], [96, 336]],
+    [[96, 450], [96, 78], [872, 78], [872, 450], [96, 450]],
     [[132, 50], [240, 50], [240, 78]],
     [[272, 50], [500, 50], [500, 78]],
-    [[567, 378], [716, 378], [716, 336]],
-    [[132, 378], [376, 378], [376, 336]],
-    [[376, 378], [540, 378]],
+    [[692, 50], [850, 50], [850, 78]],
+    [[132, 492], [376, 492], [376, 450]],
+    [[376, 492], [540, 492], [540, 450]],
   ],
-  gateQueue: { x: 140, y: 454, step: 100, heading: 'W' },
-  unplaced: { x: 398, y: 378, step: 66, heading: 'E' },
+  gateQueue: { x: 140, y: 568, step: 100, heading: 'W' },
+  unplaced: { x: 398, y: 492, step: 66, heading: 'E' },
 };
 
 /* ---------- Notices for whoever is on duty ----------
@@ -424,66 +331,62 @@ export const SAMPLE_SITE: SiteContent = {
   siteName: 'Flower Company',
   yard,
   places,
-  calls: { team: 'Yardman', attempts: 3, waitSeconds: 20, fallback: { GREEN_PALLETS: 'Rear yard', GREY_PALLETS: 'Front of Bay 8' } },
+  calls: { team: 'Yardman', attempts: 3, waitSeconds: 20, fallback: { BLUE_PALLETS: 'Holding area', WHITE_PALLETS: 'Rear yard' } },
   handoverChecks: ['Radios charged and on their stands', 'Printer has paper', 'Pre-printed forms topped up', 'Gate keys counted', 'Floor clean and dry'],
   longStayMinutes: 90,
-  rulesVersion: 'sample 1.0',
+  rulesVersion: 'sample 2.0',
   rulesDate: '2026-12-27',
   rules,
   notes,
   goods: [
     { code: 'STANDARD', icon: 'box', label: 'Standard load' },
+    { code: 'FLOWERS', icon: 'sprout', label: 'Fresh flowers' },
+    { code: 'PACKAGING', icon: 'boxes', label: 'Flower packaging' },
+    { code: 'PACKAGING_OTHER', icon: 'boxes', label: 'Other packaging' },
+    { code: 'BUCKETS', icon: 'warehouse', label: 'Buckets' },
+    { code: 'PROCONAS_FERNLEIGH', icon: 'warehouse', label: 'Proconas, Fernleigh' },
+    { code: 'PROCONAS_COLDWATER', icon: 'warehouse', label: 'Proconas, Coldwater' },
+    { code: 'TRAYS_COLDWATER', icon: 'layers', label: 'Trays, Coldwater' },
+    { code: 'TRAYS_MERROW', icon: 'layers', label: 'Trays, Merrow' },
+    { code: 'DOLLIES', icon: 'truck', label: 'Dollies' },
+    { code: 'Q_BOXES', icon: 'box', label: 'Q boxes' },
+    { code: 'BLUE_PALLETS', icon: 'layers', label: 'Blue pallets' },
+    { code: 'WHITE_PALLETS', icon: 'layers', label: 'White pallets' },
+    { code: 'PALLETS_UNSURE', icon: 'circle-help', label: 'Pallets, colour not known', clarify: 'Ask the driver whether the pallets are blue or white.' },
     { code: 'PARCELS', icon: 'package', label: 'Parcels' },
-    { code: 'PLANTS', icon: 'sprout', label: 'Garden plants' },
-    { code: 'CHILLED', icon: 'snowflake', label: 'Chilled goods' },
-    { code: 'PACKING', icon: 'boxes', label: 'Packing materials' },
-    { code: 'CRATES', icon: 'warehouse', label: 'Returned crates' },
-    { code: 'EVENT', icon: 'tent', label: 'Event equipment' },
-    { code: 'GREEN_PALLETS', icon: 'layers', label: 'Green pallets' },
-    { code: 'GREY_PALLETS', icon: 'layers', label: 'Grey pallets' },
-    { code: 'PALLETS_UNSURE', icon: 'circle-help', label: 'Pallets, colour not known', clarify: 'Ask the driver whether the pallets are green or grey.' },
     { code: 'WASTE', icon: 'recycle', label: 'Waste and recycling' },
     { code: 'UNKNOWN', icon: 'circle-help', label: 'Not known yet', clarify: 'Ask the driver what the load is.' },
   ],
-  depots: ['MAIN', 'GOODS IN', 'CHILLED', 'PACKING', 'PARCEL DESK', 'GARDEN', 'YARD'],
+  depots: ['MAIN', 'GOODS IN', 'PACKAGING', 'PARCEL DESK', 'FLOWERS', 'YARD'],
   points: {
-    BAY_3: 'Bay 3, chilled store',
-    BAY_5: 'Bay 5',
+    BAY_1: 'Bay 1',
     BAY_12: 'Bay 12',
-    FRONT_BAY_8: 'Front of Bay 8',
-    REAR_YARD: 'Rear yard',
-    PARCEL_DESK: 'Parcel Desk, beside Bay 9',
+    BAY_14: 'Bay 14',
+    OPPOSITE_14: 'Opposite Bay 14',
+    BAY_18: 'Bay 18',
+    PARCEL_DESK: 'Parcel Desk, beside Bay 12',
     RECYCLING_AREA: 'Recycling area, yard',
   },
   companies: [
     { name: 'NORTHWELL HAULAGE', aliases: ['NORTHWELL'], verified: true },
     { name: 'KESTREL LANE LOGISTICS', aliases: ['KESTREL LANE', 'KLL'], verified: true },
-    { name: 'HARROW VALE FOODS', aliases: ['HARROW VALE'], verified: true },
+    { name: 'HARROW VALE PACKAGING', aliases: ['HARROW VALE'], verified: true },
     { name: 'BRAMBLE COURIERS', aliases: ['BRAMBLE'], verified: true },
     { name: 'QUICKFERN COURIERS', aliases: ['QUICKFERN'], verified: true },
-    { name: 'LARKSPUR PLANTS', aliases: ['LARKSPUR'], verified: true },
-    { name: 'WILLOWMERE NURSERY', aliases: ['WILLOWMERE'], verified: false },
-    { name: 'TIDEWELL NURSERIES', aliases: [], verified: true },
-    { name: 'PINDER PALLETS', aliases: ['PINDER'], verified: true, hint: 'Pinder Pallets often carries green pallets, but always ask the colour and whether it is a collection or a delivery.' },
+    { name: 'LARKSPUR FLOWERS', aliases: ['LARKSPUR'], verified: true },
+    { name: 'WILLOWMERE FLORISTS', aliases: ['WILLOWMERE'], verified: true },
+    { name: 'TIDEWELL GROWERS', aliases: [], verified: true },
+    { name: 'PINDER PALLETS', aliases: ['PINDER'], verified: true, hint: 'Pinder Pallets often carries blue pallets, but always ask the colour and whether it is a collection or a delivery.' },
+    { name: 'STONEBECK TRANSPORT', aliases: ['STONEBECK'], verified: true },
     { name: 'GREENBARROW RECYCLING', aliases: ['GREENBARROW'], verified: true },
   ],
-  unverifiedNames: ['FOXGLOVE GARDENS'],
-  unverifiedNameNote: 'This name has been mentioned for garden collections but is not on the approved list. Check with Dispatch.',
-  questions: [
-    { id: 'P1', text: 'Which job number formats are used, and where does the planned depot come from?' },
-    { id: 'P2', text: 'Should the reference be the full trailer number or a shortened one?' },
-    { id: 'P3', text: 'What goes in the trailer box when a van or rigid has no trailer, and which bay takes standard deliveries?' },
-    { id: 'P4', text: 'Which depot and bay take garden plant deliveries?' },
-    { id: 'P5', text: 'Which reference and depot should event equipment use?' },
-    { id: 'P6', text: 'Which reference and depot should ordinary vans and Quickfern Couriers use?' },
-    { id: 'P7', text: 'Which companies are approved for garden collections, and do they need a collection stamp?' },
-    { id: 'P8', text: 'Which reference and depot apply to green pallet deliveries and to grey pallets?' },
-  ],
+  unverifiedNames: ['FOXGLOVE BOUQUETS'],
+  unverifiedNameNote: 'This name has been mentioned for flower collections but is not on the approved list. Check with Dispatch.',
   notices: {
     stampMissing: 'No stamp: call Dispatch and record their decision before the vehicle leaves.',
-    exemptDepot: 'GARDEN',
-    exemption: 'Garden collections may not need a stamp, but that has not been confirmed. Until it is, record a decision.',
-    deliveryPaperwork: 'What paperwork a delivery needs on the way out has not been confirmed. Record what you saw.',
+    exemptDepot: 'FLOWERS',
+    exemption: 'No stamp on a flower collection: check the paperwork with Dispatch and record what they say.',
+    deliveryPaperwork: 'Check the delivery note is signed, and record what you saw.',
     emergencyExit: 'In an emergency, evacuation comes first. Let vehicles out and complete the record afterwards.',
   },
   guide: [
@@ -502,9 +405,12 @@ export const SAMPLE_SITE: SiteContent = {
     ] },
     { id: 'deliveries', title: 'Deliveries', lines: [
       'Deliveries use the trailer number as the reference. There is no separate job number.',
-      'Returned crates are not packing materials. They go to the rear yard.',
+      'A van or rigid has no trailer number. Use the number on the delivery note.',
+      'Packaging and empties go straight to their bay: Bay 1, Bay 14 or Bay 18. The Bay guide has the full list.',
+      'For Proconas and trays, ask which customer they are for. The bay depends on it.',
     ] },
     { id: 'pallets', title: 'Pallets', lines: [
+      'Blue pallets go to Bay 24 or Bay 10. Always radio the Yardman first to check which.',
       'Always ask the colour and whether the driver is collecting or delivering. The company name alone does not tell you.',
       'Hold the driver at the gatehouse until the Yardman answers, then record what they said.',
       'Call up to three times and give each call the full wait. After that, the officer can choose the fallback point.',
