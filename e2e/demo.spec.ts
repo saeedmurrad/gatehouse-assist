@@ -539,7 +539,7 @@ test('a lorry with two jobs unloads first, is sent on when empty, and one sign o
 
 test('a job that was never started has to be answered for, and a mistyped plate is still found', async ({ page }) => {
   await start(page, 'Sign out');
-  await page.getByRole('combobox', { name: 'Registration' }).fill('QI23 NVH');
+  await page.getByRole('combobox', { name: 'Registration', exact: true }).fill('QI23 NVH');
   await expect(page.getByText(/No exact match/)).toBeVisible();
   await page.getByRole('option', { name: /QI23 NWH/ }).click();
   await expect(page.getByText('Not shown as collected.')).toBeVisible();
