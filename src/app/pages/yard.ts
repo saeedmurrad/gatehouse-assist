@@ -131,6 +131,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
     .tile.ALLOCATED { border-top: 4px dashed var(--violet); } .tile.ALLOCATED .state { color: var(--violet); }
     .tile.IN_USE { border-top-color: var(--line-strong); } .tile.IN_USE .state { color: var(--muted); }
     .tile.CLASH { border-top-color: var(--alarm); background: var(--red-soft); } .tile.CLASH .state { color: var(--red); }
+    @media (max-width: 1400px) { .live { grid-template-columns: minmax(0, 1fr) 300px; } }
     @media (max-width: 1100px) { .live { grid-template-columns: minmax(0, 1fr); } }
     @media (max-width: 720px) { .board, .board.free { grid-template-columns: repeat(2, minmax(0, 1fr)); } .use { display: grid; justify-content: start; } }
   `,
