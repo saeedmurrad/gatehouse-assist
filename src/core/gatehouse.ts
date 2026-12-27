@@ -1,7 +1,7 @@
 import { evaluate, missingItems } from './engine';
-import { csvCell, elapsed, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
+import { csvCell, elapsed, minutesBetween, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
 import {
-  Activity, Actor, AuditEvent, Decision, Draft, Evaluation, EvaluationInput, Pass, Purpose, SiteContent, StampState, State, TrafficRow,
+  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Pass, Purpose, SiteContent, StampState, State, TrafficRow,
   VehicleType, Visit, VisitView,
 } from './types';
 
@@ -32,6 +32,8 @@ export interface CheckoutLine {
   reason: string;
 }
 export interface TrafficFilter {
+  /** Matches the registration, company or reference. */
+  text?: string;
   registration?: string;
   company?: string;
   reference?: string;
@@ -42,7 +44,7 @@ export interface TrafficFilter {
   to?: string;
 }
 
-const emptyState = (): State => ({ schema: 1, seq: 0, visits: [], activities: [], decisions: [], passes: [], audit: [], requests: {}, answers: {} });
+const emptyState = (): State => ({ schema: 2, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], audit: [], requests: {}, answers: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -112,13 +114,69 @@ export class Gatehouse {
     this.supervisorOnly('see the audit trail');
     return [...this.state.audit].reverse();
   }
+  /** The latest events in words, for anyone on shift. The full audit trail stays with supervisors. */
+  feed(count: number): Pick<AuditEvent, 'id' | 'at' | 'actor' | 'action' | 'summary' | 'visitId'>[] {
+    return this.state.audit.slice(-count).reverse().map(({ id, at, actor, action, summary, visitId }) => ({ id, at, actor, action, summary, visitId }));
+  }
   answers(): Record<string, string> {
     return this.state.answers;
+  }
+  calls(activityId: string): Call[] {
+    return this.state.calls.filter((c) => c.activityId === activityId);
+  }
+  /** True once the last calls in a row, as many as the site asks for, all went unanswered. */
+  fallbackReady(activityId: string): boolean {
+    const { attempts } = this.content.calls;
+    const last = this.calls(activityId).slice(-attempts);
+    return last.length === attempts && last.every((c) => c.outcome === 'NO_ANSWER');
+  }
+  incidents(): Incident[] {
+    return [...this.state.incidents].reverse();
+  }
+  activeIncident(): Incident | undefined {
+    return this.state.incidents.find((i) => !i.clearedAt);
+  }
+  handovers(): Handover[] {
+    return [...this.state.handovers].reverse();
+  }
+  isLongStay(v: Visit): boolean {
+    return v.status === 'ON_SITE' && minutesBetween(v.arrivedAt, this.now()) >= this.content.longStayMinutes;
+  }
+  /** Vehicles on site at each quarter hour, oldest first, ending now. */
+  onSiteSeries(hours: number): { at: string; count: number }[] {
+    const end = Date.parse(this.now());
+    return Array.from({ length: hours * 4 + 1 }, (_, i) => {
+      const at = new Date(end - (hours * 4 - i) * 900_000).toISOString();
+      return { at, count: this.state.visits.filter((v) => v.enteredAt && v.enteredAt <= at && (!v.departedAt || v.departedAt > at)).length };
+    });
+  }
+  /** Average minutes from entry to departure for each load, slowest first. */
+  turnaround(): { goods: string; minutes: number; visits: number }[] {
+    const byGoods = new Map<string, number[]>();
+    for (const v of this.state.visits) {
+      if (!v.enteredAt || !v.departedAt) continue;
+      const own = this.state.activities.filter((a) => a.visitId === v.id);
+      // A visit with two entries has one time on site, so it cannot be split between loads.
+      if (own.length === 1) byGoods.set(own[0].goods, [...(byGoods.get(own[0].goods) ?? []), minutesBetween(v.enteredAt, v.departedAt)]);
+    }
+    return [...byGoods].map(([goods, m]) => ({ goods, minutes: Math.round(m.reduce((a, b) => a + b, 0) / m.length), visits: m.length })).sort((a, b) => b.minutes - a.minutes);
+  }
+  /** A factual record built only from what was entered. */
+  incidentLog(i: Incident): string {
+    const line = (at: string, text: string) => [at, `${ukDate(at)} ${ukTime(at)}  ${text}`] as const;
+    return [
+      line(i.startedAt, 'Emergency started. Vehicles stopped from entering.'),
+      ...i.notes.map((n) => line(n.at, `${n.text} (${n.officer})`)),
+      ...(i.stoppedAt ? [line(i.stoppedAt, 'Alarm stopped. All clear not yet given.')] : []),
+      ...(i.clearedAt ? [line(i.clearedAt, `All clear given by ${i.clearedBy}. Vehicles may enter.`)] : []),
+    ].sort((a, b) => a[0].localeCompare(b[0])).map((l) => l[1]).join('\n');
   }
   summary() {
     const today = ukDay(this.now());
     const open = this.openVisits();
     return {
+      departuresToday: this.state.visits.filter((v) => v.departedAt && ukDay(v.departedAt) === today).length,
+      longStays: open.filter((v) => this.isLongStay(v)).length,
       onSite: open.filter((v) => v.status === 'ON_SITE').length,
       atGate: open.filter((v) => v.status === 'AT_GATE').length,
       awaiting: open.flatMap((v) => v.activities).filter((a) => a.status === 'AWAITING').length,
@@ -128,10 +186,13 @@ export class Gatehouse {
   traffic(f: TrafficFilter = {}): TrafficRow[] {
     const has = (value: string, wanted?: string) => !wanted?.trim() || value.toUpperCase().includes(wanted.trim().toUpperCase());
     const reg = registrationKey(f.registration ?? '');
+    const text = (f.text ?? '').trim().toUpperCase();
+    const textKey = registrationKey(text);
     return this.state.activities
       .map((activity) => ({ activity, visit: this.state.visits.find((v) => v.id === activity.visitId)! }))
       .filter(({ visit, activity }) =>
         visit.registrationKey.includes(reg) &&
+        (!text || (!!textKey && visit.registrationKey.includes(textKey)) || visit.company.toUpperCase().includes(text) || activity.reference.toUpperCase().includes(text)) &&
         has(visit.company, f.company) &&
         has(activity.reference, f.reference) &&
         (!f.purpose || activity.purpose === f.purpose) &&
@@ -211,6 +272,7 @@ export class Gatehouse {
     this.change((s) => {
       const visit = this.editable(s, visitId, rowVersion);
       if (visit.status !== 'AT_GATE') throw new GatehouseError('INVALID', 'Entry is already confirmed.');
+      if (s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'Entry is stopped while the emergency is open. Vehicles may leave.');
       const first = s.activities.filter((a) => a.visitId === visitId && isLive(a)).sort((a, b) => a.sequence - b.sequence)[0];
       if (!first || first.status !== 'BOOKED') throw new GatehouseError('INVALID', 'The first entry still needs confirmation, so the vehicle cannot be sent in yet.');
       const before = structuredClone(visit);
@@ -299,6 +361,109 @@ export class Gatehouse {
       this.log(s, 'visit', visitId, visitId, 'DEPARTURE', `${visit.registration} booked out after ${elapsed(visit.arrivedAt, visit.departedAt)}`, before, { visit, lines });
     });
     return this.visit(visitId)!;
+  }
+
+  /** Lets a vehicle out during an emergency without holding it for paperwork. */
+  emergencyExit(visitId: string, rowVersion: number): VisitView {
+    this.change((s) => {
+      const visit = this.editable(s, visitId, rowVersion);
+      if (!s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'There is no open emergency. Book the vehicle out in the usual way.');
+      const before = structuredClone(visit);
+      for (const a of s.activities.filter((x) => x.visitId === visitId && isLive(x))) {
+        Object.assign(a, { status: 'NOT_COMPLETED', closedAt: this.now(), outcomeReason: 'Left during an emergency. Paperwork not checked.' });
+      }
+      visit.departedAt = this.now();
+      visit.status = 'DEPARTED';
+      visit.rowVersion++;
+      this.log(s, 'visit', visitId, visitId, 'EMERGENCY_EXIT', `${visit.registration} left during an emergency. Paperwork not checked`, before, visit);
+    });
+    return this.visit(visitId)!;
+  }
+
+  /* ---------- Radio calls ---------- */
+  startCall(activityId: string): Call {
+    return this.change((s) => {
+      const activity = s.activities.find((a) => a.id === activityId);
+      if (!activity || !isLive(activity)) throw new GatehouseError('INVALID', 'This entry is closed.');
+      if (s.calls.some((c) => c.activityId === activityId && c.outcome === 'RINGING')) throw new GatehouseError('INVALID', 'Record how the last call ended first.');
+      const call: Call = { id: this.id(s, 'C'), visitId: activity.visitId, activityId, at: this.now(), endedAt: null, outcome: 'RINGING', response: '', officer: this.actor().name };
+      s.calls.push(call);
+      const n = s.calls.filter((c) => c.activityId === activityId).length;
+      this.log(s, 'activity', activityId, activity.visitId, 'CALL', `Call ${n} made to the ${this.content.calls.team}`, null, call);
+      return call;
+    });
+  }
+  endCall(callId: string, outcome: 'ANSWERED' | 'NO_ANSWER', response = ''): void {
+    this.change((s) => {
+      const call = s.calls.find((c) => c.id === callId);
+      if (!call || call.outcome !== 'RINGING') throw new GatehouseError('INVALID', 'That call has already ended.');
+      if (outcome === 'ANSWERED' && !response.trim()) throw new GatehouseError('INVALID', 'Write down what they said.');
+      const waited = (Date.parse(this.now()) - Date.parse(call.at)) / 1000;
+      if (outcome === 'NO_ANSWER' && waited < this.content.calls.waitSeconds) throw new GatehouseError('INVALID', 'Give them the full wait before recording no answer.');
+      Object.assign(call, { outcome, response: tidy(response), endedAt: this.now() });
+      this.log(s, 'activity', call.activityId, call.visitId, 'CALL', outcome === 'ANSWERED' ? `${this.content.calls.team} answered: ${call.response}` : `No answer from the ${this.content.calls.team}`, null, call);
+    });
+  }
+  /** The officer's own decision, offered only after every call has gone unanswered. */
+  useFallback(activityId: string, rowVersion: number): VisitView {
+    const a = this.activity(activityId);
+    const point = a && this.content.calls.fallback[a.goods];
+    if (!a || !point) throw new GatehouseError('INVALID', 'There is no fallback for this load.');
+    if (!this.fallbackReady(activityId)) throw new GatehouseError('INVALID', 'Make all the calls and wait after each one first.');
+    return this.updateActivity(activityId, rowVersion, {
+      ...a, reportingPoint: point, adviceFrom: this.actor().name, adviceNote: `No answer from the ${this.content.calls.team} after ${this.content.calls.attempts} calls. Officer used the fallback.`,
+    });
+  }
+
+  /* ---------- Emergencies and handover ---------- */
+  startIncident(): Incident {
+    return this.change((s) => {
+      if (s.incidents.some((i) => !i.clearedAt)) throw new GatehouseError('INVALID', 'An emergency is already open.');
+      const incident: Incident = { id: this.id(s, 'I'), startedAt: this.now(), stoppedAt: null, clearedAt: null, clearedBy: '', notes: [] };
+      s.incidents.push(incident);
+      this.log(s, 'incident', incident.id, null, 'EMERGENCY', 'Emergency started. Entry stopped', null, incident);
+      return incident;
+    });
+  }
+  private changeIncident(summary: string, work: (i: Incident) => void) {
+    this.change((s) => {
+      const incident = s.incidents.find((i) => !i.clearedAt);
+      if (!incident) throw new GatehouseError('INVALID', 'There is no open emergency.');
+      const before = structuredClone(incident);
+      work(incident);
+      this.log(s, 'incident', incident.id, null, 'EMERGENCY', summary, before, incident);
+    });
+  }
+  noteIncident(text: string): void {
+    if (!text.trim()) throw new GatehouseError('INVALID', 'Write what happened first.');
+    this.changeIncident(`Emergency note: ${tidy(text)}`, (i) => i.notes.push({ at: this.now(), officer: this.actor().name, text: tidy(text) }));
+  }
+  /** The alarm going quiet is recorded on its own. It never reopens the gate. */
+  stopIncident(): void {
+    this.changeIncident('Alarm stopped. Entry still stopped', (i) => {
+      if (i.stoppedAt) throw new GatehouseError('INVALID', 'The stop time is already recorded.');
+      i.stoppedAt = this.now();
+    });
+  }
+  clearIncident(by: string): void {
+    if (!by.trim()) throw new GatehouseError('INVALID', 'Record who gave the all clear.');
+    this.changeIncident(`All clear given by ${tidy(by)}. Entry open`, (i) => {
+      if (!i.stoppedAt) throw new GatehouseError('INVALID', 'Record when the alarm stopped first.');
+      Object.assign(i, { clearedAt: this.now(), clearedBy: tidy(by) });
+    });
+  }
+  handOver(to: string, notes: string, done: string[]): Handover {
+    return this.change((s) => {
+      if (!to.trim()) throw new GatehouseError('INVALID', 'Enter who is taking over.');
+      const checks = this.content.handoverChecks;
+      const h: Handover = {
+        id: this.id(s, 'H'), at: this.now(), from: this.actor().name, to: tidy(to), notes: tidy(notes),
+        done: checks.filter((c) => done.includes(c)), notDone: checks.filter((c) => !done.includes(c)), openVisits: s.visits.filter(isOpen).map((v) => v.registration),
+      };
+      s.handovers.push(h);
+      this.log(s, 'handover', h.id, null, 'HANDOVER', `Shift handed to ${h.to} with ${h.openVisits.length} vehicles open`, null, h);
+      return h;
+    });
   }
 
   /* ---------- Passes, feedback, export ---------- */

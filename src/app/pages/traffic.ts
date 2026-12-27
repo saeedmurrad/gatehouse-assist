@@ -2,106 +2,102 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TrafficFilter } from '../../core/gatehouse';
-import { ukDay } from '../../core/text';
-import { TrafficRow } from '../../core/types';
+import { ukDay, ukWeekday } from '../../core/text';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
+import { Icon } from '../ui/icon';
 
-const PAGE = 25;
-const COLUMNS: [string, (r: TrafficRow) => string][] = [
-  ['Arrived', (r) => r.visit.arrivedAt],
-  ['Registration', (r) => r.visit.registration],
-  ['Company', (r) => r.visit.company.toUpperCase()],
-  ['Doing', (r) => r.activity.purpose],
-  ['Reference', (r) => r.activity.reference],
-  ['Depot', (r) => r.activity.depot],
-  ['Trailer', (r) => r.visit.trailer],
-  ['Left', (r) => r.visit.departedAt ?? ''],
-];
+const PAGE = 30;
+type Range = 'ALL' | 'TODAY' | 'YESTERDAY' | 'WEEK';
 
 @Component({
-  imports: [FormsModule, RouterLink, FORMAT],
+  imports: [FormsModule, RouterLink, Icon, FORMAT],
   template: `
     <div class="stack">
-      <div class="row between"><h1>Traffic</h1>
+      <header class="pagehead"><div><h1>Traffic</h1><p>Every collection and delivery, newest first.</p></div>
         @if (store.role() === 'SUPERVISOR') {
-          <div class="row no-print"><button type="button" class="btn" (click)="export()">Export CSV</button><button type="button" class="btn" (click)="print()">Print</button></div>
+          <div class="row no-print"><button type="button" class="btn" (click)="export()"><app-icon name="download" [size]="16" />Export CSV</button><button type="button" class="btn" (click)="print()"><app-icon name="printer" [size]="16" />Print</button></div>
         } @else { <span class="muted small">Exporting and printing are for supervisors.</span> }
-      </div>
-      <div class="panel fields no-print">
-        <label class="field"><span>Registration</span><input [ngModel]="filter().registration" (ngModelChange)="set({ registration: $event })" autocomplete="off" /></label>
-        <label class="field"><span>Company</span><input [ngModel]="filter().company" (ngModelChange)="set({ company: $event })" autocomplete="off" /></label>
-        <label class="field"><span>Reference</span><input [ngModel]="filter().reference" (ngModelChange)="set({ reference: $event })" autocomplete="off" /></label>
-        <label class="field"><span>Purpose</span><select [ngModel]="filter().purpose" (ngModelChange)="set({ purpose: $event })"><option value="">All</option><option value="COLLECTING">Collecting</option><option value="DELIVERING">Delivering</option></select></label>
-        <label class="field"><span>Depot</span><select [ngModel]="filter().depot" (ngModelChange)="set({ depot: $event })"><option value="">All</option>@for (d of store.site.depots; track d) { <option>{{ d }}</option> }</select></label>
-        <label class="field"><span>Status</span><select [ngModel]="filter().status" (ngModelChange)="set({ status: $event })"><option value="">All</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option></select></label>
-        <label class="field"><span>From</span><input type="date" [ngModel]="filter().from" (ngModelChange)="set({ from: $event })" /></label>
-        <label class="field"><span>To</span><input type="date" [ngModel]="filter().to" (ngModelChange)="set({ to: $event })" /></label>
-      </div>
-      <section class="panel stack">
-        <div class="row between"><p class="strong">{{ rows().length }} {{ rows().length === 1 ? 'entry' : 'entries' }}</p>
-          @if (filtered()) { <button type="button" class="btn quiet no-print" (click)="clear()">Clear filters</button> }</div>
+      </header>
+      <section class="panel flush">
+        <div class="bar no-print">
+          <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="Search" placeholder="Plate, company or reference" [ngModel]="text()" (ngModelChange)="text.set($event); shown.set(30)" autocomplete="off" /></div>
+          <div class="seg" role="group" aria-label="Status">@for (s of statuses; track s[0]) { <button type="button" [class.on]="status() === s[0]" [attr.aria-pressed]="status() === s[0]" (click)="status.set(s[0])">{{ s[1] }}</button> }</div>
+          <div class="seg" role="group" aria-label="Dates">@for (r of ranges; track r[0]) { <button type="button" [class.on]="range() === r[0]" [attr.aria-pressed]="range() === r[0]" (click)="range.set(r[0])">{{ r[1] }}</button> }</div>
+          <select aria-label="Purpose" [ngModel]="purpose()" (ngModelChange)="purpose.set($event)"><option value="">All purposes</option><option value="COLLECTING">Collecting</option><option value="DELIVERING">Delivering</option></select>
+          <select aria-label="Depot" [ngModel]="depot()" (ngModelChange)="depot.set($event)"><option value="">All depots</option>@for (d of store.site.depots; track d) { <option>{{ d }}</option> }</select>
+        </div>
+        <div class="row between count"><p class="strong">{{ rows().length }} {{ rows().length === 1 ? 'entry' : 'entries' }}</p>
+          @if (filtered()) { <button type="button" class="btn quiet sm no-print" (click)="clear()">Clear filters</button> }</div>
         <p class="print-only">Dummy data from the Gatehouse Assist demo. Not a real record.</p>
         @if (rows().length) {
-          <table class="cards">
-            <thead><tr>@for (c of columns; track c[0]; let i = $index) {
-              <th [attr.aria-sort]="sort() === i ? (down() ? 'descending' : 'ascending') : null"><button type="button" class="sort" (click)="sortBy(i)">{{ c[0] }}{{ sort() === i ? (down() ? ' ↓' : ' ↑') : '' }}</button></th>
-            }<th>Time here</th><th>Status</th></tr></thead>
+          <div class="tablewrap"><table class="cards">
+            <thead><tr><th>In</th><th>Vehicle</th><th>Doing</th><th>Reference</th><th class="opt">Depot</th><th>Sent to</th><th class="opt">Out</th><th>Time here</th><th>Status</th></tr></thead>
             <tbody>
-              @for (r of page(); track r.activity.id) {
+              @for (r of page(); track r.activity.id; let i = $index) {
+                @if (!i || day(r.visit.arrivedAt) !== day(page()[i - 1].visit.arrivedAt)) { <tr class="day"><td colspan="9">{{ weekday(r.visit.arrivedAt) }}</td></tr> }
                 <tr>
-                  <td data-label="Arrived" class="num nowrap"><div>{{ r.visit.arrivedAt | ukDate }}<br />{{ r.visit.arrivedAt | ukTime }}</div></td>
-                  <td data-label="Registration"><a class="plate" [routerLink]="['/visit', r.visit.id]">{{ r.visit.registration }}</a></td>
-                  <td data-label="Company">{{ r.visit.company }}</td>
-                  <td data-label="Doing">{{ r.activity.purpose | words }} {{ store.goods(r.activity.goods).toLowerCase() }}</td>
-                  <td data-label="Reference" [class.blank]="!r.activity.reference">{{ r.activity.reference }}</td>
-                  <td data-label="Depot" [class.blank]="!r.activity.depot">{{ r.activity.depot }}</td>
-                  <td data-label="Trailer" class="nowrap" [class.blank]="!r.visit.trailer">{{ r.visit.trailer }}</td>
-                  <td data-label="Left" class="num" [class.blank]="!r.visit.departedAt">{{ r.visit.departedAt | ukTime }}</td>
+                  <td data-label="In" class="num">{{ r.visit.arrivedAt | ukTime }}</td>
+                  <td data-label="Vehicle"><div><a class="plate" [routerLink]="['/visit', r.visit.id]">{{ r.visit.registration }}</a><span class="sub">{{ r.visit.company }}</span></div></td>
+                  <td data-label="Doing" class="nowrap"><span class="load"><app-icon [name]="store.goodsIcon(r.activity.goods)" [size]="16" />{{ r.activity.purpose | words }} {{ store.goods(r.activity.goods).toLowerCase() }}</span></td>
+                  <td data-label="Reference" class="ref" [class.blank]="!r.activity.reference">{{ r.activity.reference }}</td>
+                  <td data-label="Depot" class="nowrap opt" [class.blank]="!r.activity.depot">{{ r.activity.depot }}</td>
+                  <td data-label="Sent to" class="sent" [class.blank]="!r.activity.reportingPoint">{{ r.activity.reportingPoint }}</td>
+                  <td data-label="Out" class="num opt" [class.blank]="!r.visit.departedAt">{{ r.visit.departedAt | ukTime }}</td>
                   <td data-label="Time here" class="num nowrap">{{ store.records().elapsed(r.visit) }}</td>
                   <td data-label="Status"><span [class]="r.activity.status | tone">{{ r.activity.status | words }}</span></td>
                 </tr>
               }
             </tbody>
-          </table>
-          @if (rows().length > shown()) { <div class="no-print"><button type="button" class="btn" (click)="shown.set(shown() + 25)">Show more</button></div> }
+          </table></div>
+          @if (rows().length > shown()) { <div class="no-print more"><button type="button" class="btn" (click)="shown.set(shown() + 30)">Show more</button></div> }
         } @else { <p class="empty">Nothing matches these filters.</p> }
       </section>
     </div>
   `,
   styles: `
-    .sort { all: unset; cursor: pointer; padding: 6px 0; }
-    .sort:hover { color: var(--primary); }
-    .sort:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
-    td { font-size: 15px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); align-items: center; }
+    .bar select { width: auto; flex: 0 1 auto; font-size: 15px; }
+    .count { padding: 12px 20px; }
+    .more { padding: 14px 20px; border-top: 1px solid var(--line); }
+    td { font-size: 14px; }
+    .sent { min-width: 132px; }
+    .ref { max-width: 150px; }
+    th, td { padding-left: 9px; padding-right: 9px; }
+    .bar .searchbox { flex: 1 1 220px; }
+    @media (max-width: 1400px) { .nowrap { white-space: normal; } }
+    @media (min-width: 721px) and (max-width: 1180px) { .opt { display: none; } }
+    @media (max-width: 720px) { .nowrap { white-space: normal; } }
   `,
 })
 export class Traffic {
   protected readonly store = inject(Store);
-  protected readonly columns = COLUMNS;
-  private readonly none: TrafficFilter = { registration: '', company: '', reference: '', purpose: '', depot: '', status: '', from: '', to: '' };
-  protected readonly filter = signal<TrafficFilter>(this.none);
-  protected readonly sort = signal(0);
-  protected readonly down = signal(true);
+  protected readonly statuses = [['', 'All'], ['OPEN', 'Open'], ['CLOSED', 'Closed']] as const;
+  protected readonly ranges: [Range, string][] = [['ALL', 'All dates'], ['TODAY', 'Today'], ['YESTERDAY', 'Yesterday'], ['WEEK', 'Last 7 days']];
+  protected readonly text = signal('');
+  protected readonly status = signal<TrafficFilter['status']>('');
+  protected readonly range = signal<Range>('ALL');
+  protected readonly purpose = signal<TrafficFilter['purpose']>('');
+  protected readonly depot = signal('');
   protected readonly shown = signal(PAGE);
-  protected readonly filtered = computed(() => Object.values(this.filter()).some(Boolean));
-  protected readonly rows = computed(() => {
-    const key = COLUMNS[this.sort()][1];
-    const sign = this.down() ? -1 : 1;
-    return this.store.records().traffic(this.filter()).sort((a, b) => sign * key(a).localeCompare(key(b)));
+  protected readonly day = ukDay;
+  protected readonly weekday = ukWeekday;
+
+  protected readonly filter = computed<TrafficFilter>(() => {
+    const back = (days: number) => ukDay(new Date(Date.parse(this.store.clock()) - days * 86_400_000).toISOString());
+    const dates = { ALL: {}, TODAY: { from: back(0) }, YESTERDAY: { from: back(1), to: back(1) }, WEEK: { from: back(6) } }[this.range()];
+    return { text: this.text(), status: this.status(), purpose: this.purpose(), depot: this.depot(), ...dates };
   });
+  protected readonly filtered = computed(() => !!(this.text() || this.status() || this.purpose() || this.depot()) || this.range() !== 'ALL');
+  protected readonly rows = computed(() => this.store.records().traffic(this.filter()));
   protected readonly page = computed(() => this.rows().slice(0, this.shown()));
 
-  protected set(change: Partial<TrafficFilter>) {
-    this.filter.update((f) => ({ ...f, ...change }));
-    this.shown.set(PAGE);
-  }
   protected clear() {
-    this.filter.set(this.none);
-  }
-  protected sortBy(i: number) {
-    this.down.set(this.sort() === i ? !this.down() : i === 0);
-    this.sort.set(i);
+    this.text.set('');
+    this.status.set('');
+    this.purpose.set('');
+    this.depot.set('');
+    this.range.set('ALL');
   }
   protected print() {
     this.shown.set(Infinity);

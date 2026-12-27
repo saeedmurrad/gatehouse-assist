@@ -5,39 +5,50 @@ import { emptyDraft, Gatehouse } from '../../core/gatehouse';
 import { Activity, Draft } from '../../core/types';
 import { Store } from '../store';
 import { EntryEditor } from '../ui/entry-editor';
+import { CallTracker } from '../ui/call-tracker';
 import { FORMAT } from '../ui/format';
+import { Icon } from '../ui/icon';
+import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, YardMap, FORMAT],
   template: `
     @if (visit(); as v) {
       <div class="stack">
-        <div class="row between">
-          <div class="row"><h1 class="plate lg">{{ v.registration }}</h1><span [class]="v.status | tone">{{ v.status | words }}</span></div>
-          <div class="row">
+        <header class="pagehead">
+          <div class="row"><h1 class="plate lg">{{ v.registration }}</h1><div><p class="strong" style="font-size: 18px; margin: 0; color: var(--text)">{{ v.company }}</p><p style="margin: 0">{{ v.vehicle | words }}{{ v.trailer ? ', trailer ' + v.trailer : '' }}</p></div></div>
+          <div class="row no-print">
             @if (v.status === 'AT_GATE') {
-              <button type="button" class="btn primary" [disabled]="!canEnter()" (click)="act(enter, 'Entry confirmed')">Confirm vehicle entered</button>
-              <button type="button" class="btn danger" (click)="panel.set('cancel')">Cancel visit</button>
+              <button type="button" class="btn primary lg" [disabled]="!canEnter() || blocked()" (click)="act(enter, 'Entry confirmed')"><app-icon name="check" />Confirm vehicle entered</button>
+              <button type="button" class="btn danger lg" (click)="panel.set('cancel')">Cancel visit</button>
             }
-            @if (v.status === 'ON_SITE') { <a class="btn primary" routerLink="/book-out" [queryParams]="{ visit: v.id }">Book out</a> }
+            @if (v.status === 'ON_SITE') { <a class="btn primary lg" routerLink="/book-out" [queryParams]="{ visit: v.id }"><app-icon name="log-out" />Book out</a> }
           </div>
-        </div>
+        </header>
         @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
-        @if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first entry still needs confirming.</p> }
-        <div class="panel"><dl class="facts">
-          <div><dt>Company</dt><dd>{{ v.company }}</dd></div>
-          <div><dt>Vehicle</dt><dd>{{ v.vehicle | words }}</dd></div>
-          <div><dt>Trailer</dt><dd>{{ v.trailer || 'Not confirmed' }}</dd></div>
-          <div><dt>Arrived</dt><dd>{{ v.arrivedAt | ukDate }}, {{ v.arrivedAt | ukTime }}</dd></div>
-          <div><dt>Entered</dt><dd>{{ v.enteredAt ? (v.enteredAt | ukTime) : 'Not yet' }}</dd></div>
-          <div><dt>Left</dt><dd>{{ v.departedAt ? (v.departedAt | ukDate) + ', ' + (v.departedAt | ukTime) : 'Not yet' }}</dd></div>
-          <div><dt>Time here</dt><dd>{{ store.records().elapsed(v) || 'None' }}</dd></div>
-        </dl></div>
+        @if (v.status === 'AT_GATE' && blocked()) { <p class="note stop"><b>Entry is stopped.</b> An emergency is open, so no vehicle may go in.</p> }
+        @else if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first entry still needs confirming.</p> }
+
+        <div class="split even">
+          <div class="panel stack">
+            <ol class="journey">
+              <li class="done"><b>Arrived</b><span>{{ v.arrivedAt | ukDate }}, {{ v.arrivedAt | ukTime }}</span></li>
+              <li [class.done]="!!v.enteredAt"><b>Entered</b><span>{{ v.enteredAt ? (v.enteredAt | ukTime) : 'Not yet' }}</span></li>
+              <li [class.done]="!!v.departedAt" [class.off]="v.status === 'CANCELLED'"><b>{{ v.status === 'CANCELLED' ? 'Cancelled' : 'Left' }}</b><span>{{ v.departedAt ? (v.departedAt | ukTime) : v.status === 'CANCELLED' ? 'Did not enter' : 'Not yet' }}</span></li>
+            </ol>
+            <dl class="facts">
+              <div><dt>Status</dt><dd><span [class]="v.status | tone">{{ v.status | words }}</span></dd></div>
+              <div><dt>Time here</dt><dd>{{ store.records().elapsed(v) || 'None' }}</dd></div>
+              <div><dt>Booked in by</dt><dd>{{ v.createdBy }}</dd></div>
+            </dl>
+          </div>
+          @if (isOpen()) { <div class="mapwrap fit"><app-yard-map [visits]="openVisits()" [focus]="v.id" [still]="true" [plain]="true" /></div> }
+        </div>
 
         @for (a of v.activities; track a.id) {
           <section class="panel stack">
             <div class="row between">
-              <h2>{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</h2>
+              <h2 class="load"><app-icon [name]="store.goodsIcon(a.goods)" />{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</h2>
               <span [class]="a.status | tone">{{ a.status | words }}</span>
             </div>
             @if (editing() !== a.id) {
@@ -50,11 +61,12 @@ import { FORMAT } from '../ui/format';
                 @if (a.outcomeReason) { <div><dt>Closing note</dt><dd>{{ a.outcomeReason }}</dd></div> }
                 <div><dt>Rule used</dt><dd>{{ a.ruleId ? a.snapshot.evaluation.title : 'Manual check' }}</dd></div>
               </dl>
+              @if (needsCall(a)) { <app-call-tracker [visit]="v" [activity]="a" /> }
               @if (a.status === 'AWAITING') { <div class="note wait"><b>Still needed</b><ul>@for (m of a.missing; track m) { <li>{{ m }}</li> }</ul></div> }
               <div class="row">
-                @if (a.status === 'AWAITING') { <button type="button" class="btn primary" (click)="edit(a)">Complete details</button> }
+                @if (a.status === 'AWAITING') { <button type="button" [class]="needsCall(a) ? 'btn' : 'btn primary'" (click)="edit(a)"><app-icon name="pencil" [size]="16" />Complete details</button> }
                 @if (a.status === 'BOOKED') {
-                  <a class="btn" [routerLink]="['/pass', a.id]">Gate pass</a>
+                  <a class="btn" [routerLink]="['/pass', a.id]"><app-icon name="printer" [size]="16" />Gate pass</a>
                   <button type="button" class="btn" (click)="edit(a)">Correct details</button>
                 }
                 @for (p of store.records().passes(a.id); track p.id) { <span class="muted small">{{ p.result === 'PRINTED' ? 'Pass printed' : 'Manual form used' }} at {{ p.at | ukTime }}</span> }
@@ -83,14 +95,22 @@ import { FORMAT } from '../ui/format';
           </section>
         }
         @if (isOpen() && !editing() && !panel()) {
-          <div class="row"><button type="button" class="btn" (click)="startNew()">Add an entry</button><button type="button" class="btn" (click)="panel.set('registration')">Correct registration</button></div>
+          <div class="row"><button type="button" class="btn" (click)="startNew()"><app-icon name="plus" [size]="16" />Add an entry</button><button type="button" class="btn" (click)="panel.set('registration')">Correct registration</button></div>
         }
 
-        <section class="panel"><h2>What happened</h2>
-          <ul class="log">@for (e of history(); track e.id) { <li><span class="muted num">{{ e.at | ukDate }}<br />{{ e.at | ukTime }}</span><span>{{ e.summary }}<br /><span class="muted small">{{ e.actor }}</span></span></li> }</ul>
+        <section class="panel"><div class="phead"><h2>What happened</h2></div>
+          <ul class="log">@for (e of history(); track e.id) { <li><span class="when">{{ e.at | ukTime }}</span><span>{{ e.summary }}<br /><span class="muted small">{{ e.actor }}, {{ e.at | ukDate }}</span></span></li> }</ul>
         </section>
       </div>
     } @else { <div class="stack"><h1>Visit not found</h1><p>It may have been cleared when the dummy data was restored. <a routerLink="/">Go to the dashboard</a>.</p></div> }
+  `,
+  styles: `
+    .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+    .journey li { border-top: 4px solid var(--line-strong); padding-top: 10px; display: grid; position: relative; }
+    .journey li::before { content: ''; position: absolute; top: -9px; left: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); border: 3px solid var(--line-strong); }
+    .journey li.done { border-color: var(--primary); } .journey li.done::before { border-color: var(--primary); background: var(--primary); }
+    .journey li.off { border-color: var(--red-line); } .journey li.off::before { border-color: var(--red); background: var(--red); }
+    .journey span { color: var(--muted); font-size: 14px; }
   `,
 })
 export class VisitPage {
@@ -100,6 +120,11 @@ export class VisitPage {
   protected readonly history = computed(() => this.store.records().history(this.id()));
   protected readonly isOpen = computed(() => ['AT_GATE', 'ON_SITE'].includes(this.visit()?.status ?? ''));
   protected readonly canEnter = computed(() => this.visit()?.activities[0]?.status === 'BOOKED');
+  protected readonly blocked = computed(() => !!this.store.records().activeIncident());
+  protected readonly openVisits = computed(() => this.store.records().openVisits());
+  /** True while the route has to come from the team that is reached by radio. */
+  protected needsCall = (a: Activity) =>
+    a.status === 'AWAITING' && !a.reportingPoint && a.snapshot.evaluation.fields.reportingPoint.kind === 'ADVICE' && a.snapshot.evaluation.ask === `the ${this.store.site.calls.team}`;
   protected readonly editing = signal('');
   protected readonly panel = signal<'' | 'cancel' | 'registration'>('');
   protected readonly draft = signal<Draft>(emptyDraft('COLLECTING'));

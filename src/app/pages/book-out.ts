@@ -5,6 +5,7 @@ import { CheckoutLine } from '../../core/gatehouse';
 import { Activity, VisitView } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
+import { Icon } from '../ui/icon';
 
 interface Choice {
   selected: boolean;
@@ -17,16 +18,16 @@ interface Choice {
 const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reason: '', by: '', said: '' };
 
 @Component({
-  imports: [FormsModule, RouterLink, FORMAT],
+  imports: [FormsModule, RouterLink, Icon, FORMAT],
   template: `
     <div class="stack">
-      <h1>Book out</h1>
-      <p class="note">{{ store.site.notices.emergencyExit }}</p>
+      <header class="pagehead"><div><h1>Book out</h1><p>{{ chosen() ? 'Deal with each entry, then confirm the vehicle has left.' : 'Choose the vehicle that is leaving.' }}</p></div></header>
+      @if (emergency()) { <p class="note stop"><b>An emergency is open.</b> {{ store.site.notices.emergencyExit }} <a routerLink="/emergency">Let vehicles out from the emergency page</a>.</p> }
       @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
       @if (chosen(); as v) {
         <div class="panel stack">
           <div class="row between"><div class="row"><span class="plate lg">{{ v.registration }}</span><span class="strong">{{ v.company }}</span><span class="muted">in at {{ v.arrivedAt | ukTime }}, {{ store.records().elapsed(v) }} ago</span></div>
-            <button type="button" class="btn" (click)="pick('')">Choose another vehicle</button></div>
+            <button type="button" class="btn sm" (click)="pick('')">Choose another vehicle</button></div>
           @if (v.status === 'AT_GATE') {
             <p class="note wait"><b>Entry was never confirmed for this vehicle.</b> <a [routerLink]="['/visit', v.id]">Open the visit</a> to confirm entry or cancel it.</p>
           } @else {
@@ -36,7 +37,7 @@ const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reas
                 @let c = choice(a.id);
                 <section class="stack">
                   <label class="check"><input type="checkbox" [ngModel]="c.selected" (ngModelChange)="set(a.id, { selected: $event })" />
-                    <span><span class="strong">{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</span><br /><span class="muted">Reference {{ a.reference || 'not confirmed' }}, {{ a.reportingPoint || 'no reporting point' }}</span></span></label>
+                    <span><span class="strong load"><app-icon [name]="store.goodsIcon(a.goods)" [size]="16" />{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</span><br /><span class="muted">Reference {{ a.reference || 'not confirmed' }}, {{ a.reportingPoint || 'no reporting point' }}</span></span></label>
                   @if (c.selected) {
                     <fieldset><legend>Was it done?</legend><div class="choices">
                       <label><input type="radio" [name]="'o' + a.id" [attr.name]="'o' + a.id" value="COMPLETED" [ngModel]="c.outcome" (ngModelChange)="set(a.id, { outcome: $event })" />Yes, completed</label>
@@ -68,28 +69,30 @@ const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reas
             </div>
             <div class="stack tight">
               @if (todo().length) { <ul class="muted" style="margin: 0; padding-left: 20px">@for (t of todo(); track t) { <li>{{ t }}</li> }</ul> }
-              <div><button type="button" class="btn primary" [disabled]="todo().length > 0" (click)="leave(v)">Confirm vehicle has left</button></div>
+              <div><button type="button" class="btn primary lg" [disabled]="todo().length > 0" (click)="leave(v)"><app-icon name="check" />Confirm vehicle has left</button></div>
             </div>
           }
         </div>
       } @else {
-        <div class="panel stack">
-          <label class="field" style="max-width: 420px"><span>Registration</span><input class="reg" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /><small>Part of it is enough.</small></label>
-          <table class="cards">
-            <thead><tr><th>Registration</th><th>Company</th><th>Entries</th><th>In</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-              @for (v of results(); track v.id) {
-                <tr><td data-label="Registration"><span class="plate">{{ v.registration }}</span></td><td data-label="Company">{{ v.company }}</td>
-                  <td data-label="Entries"><div>@for (a of v.activities; track a.id) { <div>{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</div> }</div></td>
-                  <td data-label="In" class="num">{{ v.arrivedAt | ukDate }}, {{ v.arrivedAt | ukTime }}</td><td data-label="Status"><span [class]="v.status | tone">{{ v.status | words }}</span></td>
-                  <td data-label=""><button type="button" class="btn" (click)="pick(v.id)" [attr.aria-label]="'Choose ' + v.registration">Choose</button></td></tr>
-              }
-            </tbody>
-          </table>
-          @if (!results().length) { <p class="empty">No open visit matches. Check the spelling, or look in <a routerLink="/traffic">Traffic</a> in case it has already left.</p> }
+        <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="Registration" placeholder="Search by registration" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /></div>
+        <div class="picks">
+          @for (v of results(); track v.id) {
+            <button type="button" class="pick" (click)="pick(v.id)" [attr.aria-label]="'Choose ' + v.registration">
+              <span class="row between"><span class="plate">{{ v.registration }}</span><span [class]="v.status | tone">{{ v.status | words }}</span></span>
+              <span class="strong">{{ v.company }}</span>
+              @for (a of v.activities; track a.id) { <span class="load muted"><app-icon [name]="store.goodsIcon(a.goods)" [size]="16" />{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</span> }
+              <span class="muted small num">In at {{ v.arrivedAt | ukTime }}, here {{ store.records().elapsed(v) }}</span>
+            </button>
+          }
         </div>
+        @if (!results().length) { <p class="panel empty">No open visit matches. Check the spelling, or look in <a routerLink="/traffic">Traffic</a> in case it has already left.</p> }
       }
     </div>
+  `,
+  styles: `
+    .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; }
+    .pick { display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; cursor: pointer; box-shadow: var(--shadow); }
+    .pick:hover { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
   `,
 })
 export class BookOut {
@@ -103,6 +106,7 @@ export class BookOut {
   protected readonly error = signal('');
   private readonly choices = signal<Record<string, Choice>>({});
 
+  protected readonly emergency = computed(() => !!this.store.records().activeIncident());
   protected readonly results = computed(() => (this.query().trim() ? this.store.records().findOpen(this.query()) : this.store.records().openVisits()));
   protected readonly chosen = computed(() => (this.chosenId() ? this.store.records().openVisits().find((v) => v.id === this.chosenId()) : undefined));
   protected readonly openEntries = computed(() => this.chosen()?.activities.filter((a) => a.status === 'AWAITING' || a.status === 'BOOKED') ?? []);

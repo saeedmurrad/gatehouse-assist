@@ -15,8 +15,12 @@ export const ukDate = (iso: string | null) => (iso ? dateFormat.format(new Date(
 /** YYYY-MM-DD in UK local time, so filters follow the UK calendar day across clock changes. */
 export const ukDay = (iso: string) => dayFormat.format(new Date(iso));
 
+export const minutesBetween = (from: string, to: string) => Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 60000));
+const weekdayFormat = parts({ weekday: 'short', day: 'numeric', month: 'short' });
+export const ukWeekday = (iso: string) => weekdayFormat.format(new Date(iso));
+
 export function elapsed(from: string, to: string): string {
-  const minutes = Math.max(0, Math.floor((Date.parse(to) - Date.parse(from)) / 60000));
+  const minutes = minutesBetween(from, to);
   const h = Math.floor(minutes / 60);
   return h ? `${h} h ${String(minutes % 60).padStart(2, '0')} min` : `${minutes} min`;
 }

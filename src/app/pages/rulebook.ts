@@ -4,6 +4,7 @@ import { FIELD_LABELS } from '../../core/engine';
 import { FIELD_NAMES, Rule } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
+import { Icon } from '../ui/icon';
 
 const FROM_DRIVER: Record<string, string> = {
   JOB_NUMBER: 'Job number from the driver',
@@ -14,28 +15,30 @@ const FROM_DRIVER: Record<string, string> = {
 };
 
 @Component({
-  imports: [FormsModule, FORMAT],
+  imports: [FormsModule, Icon, FORMAT],
   template: `
     <div class="stack">
-      <h1>Rulebook</h1>
-      <p class="lead">What to enter, where to send the driver and what to say. These are sample rules, version {{ store.site.rulesVersion }}, and no supervisor has approved them.</p>
-      <label class="field" style="max-width: 520px"><span>Search</span><input type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /><small>Try a load, a company, a door, or a word such as stamp or printer.</small></label>
+      <header class="pagehead"><div><h1>Rulebook</h1><p>What to enter, where to send the driver and what to say. Sample rules, version {{ store.site.rulesVersion }}, not approved by any supervisor.</p></div></header>
+      <div class="row">
+        <div class="searchbox"><app-icon name="search" /><input type="search" aria-label="Search" placeholder="Search the rulebook" [ngModel]="query()" (ngModelChange)="query.set($event)" autocomplete="off" /></div>
+        <div class="chips">@for (t of tries; track t) { <button type="button" class="chip" [class.on]="query() === t" (click)="query.set(query() === t ? '' : t)">{{ t }}</button> }</div>
+      </div>
       <div class="split">
-        <section class="panel"><h2>Routes</h2>
+        <section class="panel"><div class="phead"><h2>Routes</h2><span class="muted small">{{ rules().length }}</span></div>
           <div>@for (r of rules(); track r.rule.id) {
             <details [open]="!!query().trim() && rules().length < 4">
-              <summary>{{ r.title }} @if (r.pending) { <span class="badge wait">Not settled</span> }</summary>
+              <summary><app-icon [name]="r.icon" />{{ r.title }} @if (r.pending) { <span class="badge wait">Not settled</span> }</summary>
               <div class="stack" style="padding: 4px 0 18px">
                 <p>{{ r.why }}</p>
                 <p class="muted small">{{ r.when }}</p>
                 <dl class="facts">@for (f of r.fields; track f[0]) { <div><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div> }</dl>
-                @for (a of r.rule.actions; track a.text) { <p class="say"><span class="small muted">{{ kinds[a.kind] }}</span><br />{{ say(a.text) }}</p> }
+                @for (a of r.rule.actions; track a.text) { <div class="say"><span class="who">{{ kinds[a.kind] }}</span><p>{{ say(a.text) }}</p></div> }
                 @for (q of r.questions; track q.id) { <p class="note wait"><b>Open question {{ q.id }}.</b> {{ q.text }}</p> }
               </div>
             </details>
           } @empty { <p class="empty">No route matches.</p> }</div>
         </section>
-        <section class="panel"><h2>Guidance</h2>
+        <section class="panel"><div class="phead"><h2>Guidance</h2></div>
           <div>@for (g of guide(); track g.id) {
             <details [open]="!!query().trim()"><summary>{{ g.title }}</summary><ul style="margin: 0 0 14px; padding-left: 20px" class="stack tight">@for (l of g.lines; track l) { <li>{{ l }}</li> }</ul></details>
           } @empty { <p class="empty">No guidance matches.</p> }</div>
@@ -47,6 +50,7 @@ const FROM_DRIVER: Record<string, string> = {
 export class Rulebook {
   protected readonly store = inject(Store);
   protected readonly query = signal('');
+  protected readonly tries = ['Pallets', 'Parcel Desk', 'Door 5', 'Stamp', 'Printer', 'Emergency'];
   protected readonly kinds: Record<string, string> = { radio: 'Say on the radio', driver: 'Say to the driver', require: 'Check', note: 'Note' };
   private readonly all = this.store.site.rules.map((rule) => this.describe(rule));
 
@@ -75,7 +79,7 @@ export class Rulebook {
     ].filter(Boolean).join(', ');
     const questions = site.questions.filter((q) => rule.questionIds?.includes(q.id));
     return {
-      rule, title: note.title, why: note.why, when: `Applies to: ${when}`, fields, questions, pending: fields.some((f) => f[1].startsWith('Not settled')),
+      rule, icon: m.goods ? this.store.goodsIcon(m.goods) : m.vehicleType === 'VAN' && !m.companyAliases ? 'truck' : this.store.goodsIcon(note.compatibleGoods?.[0] ?? ''), title: note.title, why: note.why, when: `Applies to: ${when}`, fields, questions, pending: fields.some((f) => f[1].startsWith('Not settled')),
       text: [note.title, note.why, when, ...fields.flat(), ...rule.actions.map((a) => a.text), ...questions.map((q) => q.text)].join(' '),
     };
   }

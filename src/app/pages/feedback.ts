@@ -15,8 +15,7 @@ const PROMPTS = [
   imports: [FormsModule],
   template: `
     <div class="stack" style="max-width: 760px">
-      <h1>Feedback</h1>
-      <p class="lead">Yusuf, write your thoughts here as you try the demo. They stay in this browser until you copy them and send them back yourself.</p>
+      <header class="pagehead"><div><h1>Feedback</h1><p>Yusuf, write your thoughts here as you try the demo. They stay in this browser until you copy them and send them back yourself.</p></div></header>
       <p class="note wait">Please describe things in general terms. Leave out real vehicles, companies, people and site instructions.</p>
       <div class="panel stack">
         @for (p of prompts; track p[0]) {

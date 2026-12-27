@@ -3,6 +3,7 @@ import { SAMPLE_SITE } from '../src/content/sample-site';
 import { evaluate } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
+import { placeFor } from '../src/core/places';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
 import { Draft, Purpose, Role, State, VehicleType } from '../src/core/types';
 
@@ -175,6 +176,65 @@ describe('departures', () => {
   });
 });
 
+describe('radio calls', () => {
+  const pallets = () => app.createVisit(van({ vehicle: 'ARTIC', company: 'Pinder', drafts: [{ ...emptyDraft('COLLECTING', 'GREEN_PALLETS'), trailer: 'P1', reference: 'GREEN PALLET', depot: 'YARD', acks: [0] }] }));
+  const wait = (s: number) => (clock = new Date(Date.parse(clock) + s * 1000).toISOString());
+  it('offers the fallback only after three full unanswered calls', () => {
+    const v = pallets();
+    const a = v.activities[0].id;
+    for (let i = 0; i < 3; i++) {
+      expect(code(() => app.useFallback(a, v.rowVersion))).toBe('INVALID');
+      const c = app.startCall(a);
+      wait(5);
+      expect(code(() => app.endCall(c.id, 'NO_ANSWER'))).toBe('INVALID');
+      wait(20);
+      app.endCall(c.id, 'NO_ANSWER');
+    }
+    expect(app.useFallback(a, v.rowVersion).activities[0]).toMatchObject({ status: 'BOOKED', reportingPoint: 'Rear yard' });
+  });
+  it('an answer ends the count', () => {
+    const a = pallets().activities[0].id;
+    const c = app.startCall(a);
+    app.endCall(c.id, 'ANSWERED', 'Send to the rear yard');
+    expect(app.fallbackReady(a)).toBe(false);
+  });
+});
+
+describe('emergency and handover', () => {
+  it('stops entry until someone gives the all clear, and lets vehicles leave', () => {
+    const waiting = app.createVisit(van());
+    let inside = app.createVisit(van({ registration: 'demo 2' }));
+    inside = app.confirmEntry(inside.id, inside.rowVersion);
+    app.startIncident();
+    expect(code(() => app.confirmEntry(waiting.id, waiting.rowVersion))).toBe('INVALID');
+    expect(app.emergencyExit(inside.id, inside.rowVersion).status).toBe('DEPARTED');
+    expect(code(() => app.clearIncident('Site manager'))).toBe('INVALID');
+    app.stopIncident();
+    expect(code(() => app.confirmEntry(waiting.id, waiting.rowVersion))).toBe('INVALID');
+    expect(app.incidentLog(app.activeIncident()!)).not.toContain('All clear given');
+    app.clearIncident('Site manager');
+    expect(app.confirmEntry(waiting.id, waiting.rowVersion).status).toBe('ON_SITE');
+  });
+  it('hands over with what is still open', () => {
+    app.createVisit(van());
+    expect(app.handOver('Next officer', '', ['Printer has paper'])).toMatchObject({ openVisits: ['DEMO 1'], done: ['Printer has paper'] });
+  });
+});
+
+describe('yard plan', () => {
+  it('finds the right place from what an officer typed', () => {
+    expect(placeFor(SAMPLE_SITE, 'Door 12')?.name).toBe('Door 12');
+    expect(placeFor(SAMPLE_SITE, 'door 3, chilled store')?.name).toBe('Door 3');
+    expect(placeFor(SAMPLE_SITE, 'Front of Door 8')?.name).toBe('Front of Door 8');
+    expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Door 9')?.name).toBe('Parcel Desk');
+    expect(placeFor(SAMPLE_SITE, 'Door 10')).toBeUndefined();
+    for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= 866 && p.route.at(-1)![1] <= 486, p.name).toBe(true);
+  });
+  it('can draw every route the rules suggest', () => {
+    for (const p of [...Object.values(SAMPLE_SITE.points), ...Object.values(SAMPLE_SITE.calls.fallback)]) expect(placeFor(SAMPLE_SITE, p), p).toBeDefined();
+  });
+});
+
 describe('records', () => {
   it('only a supervisor can export or read the audit trail', () => {
     app.createVisit(van());
@@ -200,8 +260,10 @@ describe('records', () => {
   it('the dummy data seeds cleanly', () => {
     seed(SAMPLE_SITE, storage, new Date(clock));
     app = open();
-    expect(app.traffic()).toHaveLength(35);
-    expect(app.summary()).toMatchObject({ onSite: 5, atGate: 2 });
+    expect(app.traffic()).toHaveLength(46);
+    expect(app.summary()).toMatchObject({ onSite: 6, atGate: 3 });
+    expect(app.onSiteSeries(12).at(-1)!.count).toBe(6);
+    expect(app.turnaround().length).toBeGreaterThan(5);
     expect(app.traffic({ status: 'CLOSED' }).every((r) => r.activity.status === 'COMPLETED')).toBe(true);
   });
 });

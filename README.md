@@ -1,23 +1,30 @@
 # Gatehouse Assist demo
 
-**This demo is only for Yusuf.** It shows how a gatehouse could book vehicles in and out with the right instructions on screen.
+**This demo is only for Yusuf.** It shows how a gatehouse could book vehicles in and out with the route, the radio call and the paperwork check on screen.
 
 Every company, vehicle, door, rule and script in it is invented. It is not for live use and must not be given real records.
 
 ## What it does
 
-- Books vehicles in step by step, suggests the booking details and says why.
+- Shows a plan of the yard with every vehicle drawn where it was sent, and the route to its door.
+- Books vehicles in over four short steps, suggests the booking details and says why.
 - Leaves a value empty when the rule for it is not settled, and asks who gave the answer.
+- Times radio calls. A fallback route is offered only after three calls go unanswered.
 - Makes two entries when a vehicle delivers and collects, with unloading first.
 - Books vehicles out only once each entry is dealt with. A missing stamp needs a recorded decision.
-- Includes a traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
+- Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
+- Records shift handovers against a short checklist.
+- Includes a dashboard, traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
+
+It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle.
 
 ## Limits
 
 - There is no server. Records stay in the browser they were made in, and other people do not see them.
 - The login is for show. This is a static page, so anyone can read its source and the login protects nothing.
 - "Supervisor" and "Officer" show what each role would see. They are not real access control.
-- Radio call timers, a fire log, shift checklists and plan import are not built yet.
+- The yard plan shows where each vehicle was sent. It does not track vehicles.
+- Importing a daily plan is not built yet.
 
 ## Run it
 
@@ -34,7 +41,12 @@ npm run test:e2e   # browser tests against the build
 ## How it is laid out
 
 - `src/core` holds the rules engine and all booking logic. It knows nothing about the screen or where records are kept, so a server can reuse it.
-- `src/content/sample-site.ts` holds everything specific to one site. Keep a real site's version out of public repositories.
+- `src/content/sample-site.ts` holds everything specific to one site, including the yard plan. Keep a real site's version out of public repositories.
 - `src/app` holds the Angular screens.
 
 The published site is the contents of `dist/gatehouse-assist/browser`, pushed to the `gh-pages` branch.
+
+## Credits
+
+- Icons are from [Lucide](https://lucide.dev), under the ISC licence.
+- Fonts are Hanken Grotesk and Barlow Semi Condensed, under the SIL Open Font Licence, packaged by [Fontsource](https://fontsource.org).

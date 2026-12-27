@@ -15,7 +15,7 @@ const WORDS: Record<Purpose | VehicleType | VisitStatus | ActivityStatus, string
   COLLECTING: 'Collecting', DELIVERING: 'Delivering',
   VAN: 'Van', RIGID: 'Rigid', ARTIC: 'Artic', OTHER: 'Other',
   AT_GATE: 'At gate', ON_SITE: 'On site', DEPARTED: 'Departed', CANCELLED: 'Cancelled',
-  AWAITING: 'Awaiting confirmation', BOOKED: 'Booked', COMPLETED: 'Completed', NOT_COMPLETED: 'Not completed',
+  AWAITING: 'Needs an answer', BOOKED: 'Booked', COMPLETED: 'Completed', NOT_COMPLETED: 'Not completed',
 };
 @Pipe({ name: 'words' })
 export class WordsPipe implements PipeTransform {
@@ -26,4 +26,8 @@ const TONE: Record<string, string> = { AWAITING: 'wait', AT_GATE: 'wait', ON_SIT
 export class TonePipe implements PipeTransform {
   transform = (code: string) => `badge ${TONE[code] ?? ''}`;
 }
-export const FORMAT = [UkTimePipe, UkDatePipe, WordsPipe, TonePipe];
+@Pipe({ name: 'titlecase' })
+export class NamePipe implements PipeTransform {
+  transform = (name: string) => name.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase());
+}
+export const FORMAT = [UkTimePipe, UkDatePipe, WordsPipe, TonePipe, NamePipe];

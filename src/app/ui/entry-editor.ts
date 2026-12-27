@@ -3,13 +3,15 @@ import { FormsModule } from '@angular/forms';
 import { FIELD_LABELS, changedFields, missingItems, needsAdvice } from '../../core/engine';
 import { Draft, FIELD_NAMES, FieldKind, FieldName, VehicleType } from '../../core/types';
 import { Store } from '../store';
+import { Icon } from './icon';
+import { YardMap } from './yard-map';
 
 let nextId = 0;
 
-/** One collection or delivery: suggested values on the left, what to say and do on the right. */
+/** One collection or delivery: suggested values on the left, what to say and where to send on the right. */
 @Component({
   selector: 'app-entry-editor',
-  imports: [FormsModule],
+  imports: [FormsModule, Icon, YardMap],
   template: `
     @let e = evaluation();
     <div class="split">
@@ -37,13 +39,14 @@ let nextId = 0;
               @let s = e.fields[f];
               <div class="field">
                 <div class="row between"><label [attr.for]="id + f">{{ labels[f] }}</label><span [class]="'badge ' + tone[s.kind]">{{ kinds[s.kind] }}</span></div>
-                <input [id]="id + f" [attr.list]="f === 'depot' ? id + 'depots' : s.options ? id + f + 'options' : null" autocomplete="off"
+                <input [id]="id + f" [attr.list]="f === 'depot' ? id + 'depots' : f === 'reportingPoint' ? id + 'places' : s.options ? id + f + 'options' : null" autocomplete="off"
                   [ngModel]="draft()[f]" (ngModelChange)="edit(f, $event)" [attr.aria-describedby]="id + f + 'note'" />
                 @if (s.options) { <datalist [id]="id + f + 'options'">@for (o of s.options; track o) { <option [value]="o"></option> }</datalist> }
                 <small [id]="id + f + 'note'">{{ s.note }}@if (s.options) { Choices: {{ s.options.join(', ') }}. }</small>
               </div>
             }
             <datalist [id]="id + 'depots'">@for (d of store.site.depots; track d) { <option [value]="d"></option> }</datalist>
+            <datalist [id]="id + 'places'">@for (p of store.site.places; track p.name) { <option [value]="p.name"></option> }</datalist>
           </div>
           @if (advice()) {
             <fieldset class="note stack tight">
@@ -68,29 +71,30 @@ let nextId = 0;
         } @else { <p class="note ok"><b>Complete.</b> Nothing else is needed for this entry.</p> }
       </div>
 
-      <aside class="panel stack" aria-label="What to do">
-        <div class="stack tight">
-          <h3>{{ e.title }}</h3>
-          @if (e.outcome === 'MATCHED') { <p>{{ e.why }}</p> }
+      <aside class="panel flush" aria-label="What to do">
+        <div class="mapwrap fit flat"><app-yard-map [plain]="true" [visits]="open()" [route]="draft().reportingPoint" [still]="true" /></div>
+        <div class="stack guide">
+          <div class="stack tight">
+            <p class="small muted">{{ e.title }}@if (e.ruleId) { <span>, rule {{ e.ruleId }}</span> }</p>
+            @if (!e.clarify) { <p class="sendto">{{ draft().reportingPoint ? 'Send to ' + draft().reportingPoint : 'Keep the driver here. Route not confirmed yet.' }}</p> }
+            @if (e.outcome === 'MATCHED') { <p class="muted">{{ e.why }}</p> }
+          </div>
+          @for (r of e.radio; track r.text) {
+            <div class="say"><span class="who"><app-icon name="radio" [size]="15" />Say on the radio@if (r.channel) {, channel {{ r.channel }}}</span><p>“{{ radioText(r.text) }}”</p>
+              <button type="button" class="btn quiet sm" (click)="store.copy(radioText(r.text))"><app-icon name="copy" [size]="15" />Copy</button></div>
+          }
+          @for (d of e.driver; track d) {
+            <div class="say"><span class="who"><app-icon name="megaphone" [size]="15" />Say to the driver</span><p>“{{ d }}”</p>
+              <button type="button" class="btn quiet sm" (click)="store.copy(d)"><app-icon name="copy" [size]="15" />Copy</button></div>
+          }
+          @for (n of e.notes; track n) { <p class="note">{{ n }}</p> }
+          @for (w of e.warnings; track w) { <p class="note wait">{{ w }}</p> }
+          @if (draft().purpose === 'COLLECTING' && draft().goods === 'STANDARD') { <p class="note">{{ store.site.notices.earlyArrival }}</p> }
         </div>
-        @if (!e.clarify) {
-          <div><p class="small muted">Send the driver to</p><p class="sendto">{{ draft().reportingPoint || 'Not confirmed yet. Keep the driver here.' }}</p></div>
-        }
-        @for (r of e.radio; track r.text) {
-          <div class="say"><span class="small muted">Say on the radio@if (r.channel) {, channel {{ r.channel }}}</span><p>“{{ radioText(r.text) }}”</p>
-            <button type="button" class="btn quiet" (click)="store.copy(radioText(r.text))">Copy</button></div>
-        }
-        @for (d of e.driver; track d) {
-          <div class="say"><span class="small muted">Say to the driver</span><p>“{{ d }}”</p>
-            <button type="button" class="btn quiet" (click)="store.copy(d)">Copy</button></div>
-        }
-        @for (n of e.notes; track n) { <p class="note">{{ n }}</p> }
-        @for (w of e.warnings; track w) { <p class="note wait">{{ w }}</p> }
-        @if (draft().purpose === 'COLLECTING' && draft().goods === 'STANDARD') { <p class="note">{{ store.site.notices.earlyArrival }}</p> }
-        @if (e.ruleId) { <p class="small muted">Rule {{ e.ruleId }}, version {{ e.rulesVersion }}</p> }
       </aside>
     </div>
   `,
+  styles: `.flat { border-radius: 0; } .guide { padding: 18px 20px 20px; }`,
 })
 export class EntryEditor {
   readonly company = input.required<string>();
@@ -105,6 +109,7 @@ export class EntryEditor {
   protected readonly labels = FIELD_LABELS;
   protected readonly kinds: Record<FieldKind, string> = { SUGGESTED: 'Suggested', DRIVER: 'Ask or read', ADVICE: 'Call to confirm', PENDING: 'Not settled' };
   protected readonly tone: Record<FieldKind, string> = { SUGGESTED: 'ok', DRIVER: '', ADVICE: 'wait', PENDING: 'wait' };
+  protected readonly open = computed(() => this.store.records().openVisits());
 
   private readonly shared = computed(() => this.sharedTrailer() !== null);
   protected readonly fields = computed(() => FIELD_NAMES.filter((f) => f !== 'trailer' || !this.shared()));

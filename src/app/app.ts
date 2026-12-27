@@ -1,49 +1,50 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Store } from './store';
+import { FORMAT } from './ui/format';
+import { Icon } from './ui/icon';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, Icon, FORMAT],
   template: `
-    <p class="demo-strip"><b>This demo is only for Yusuf.</b> Every company, vehicle and rule in it is invented. Not for live use.</p>
-    @if (store.signedIn()) {
-      <header class="topbar">
-        <div class="topbar-in">
-          <div class="row between">
-            <span class="brand">Gatehouse Assist</span>
-            <div class="row">
-              <label><span>View as</span>
-                <select [ngModel]="store.role()" (ngModelChange)="store.setRole($event)">
-                  <option value="SUPERVISOR">Supervisor</option>
-                  <option value="OFFICER">Officer</option>
-                </select>
-              </label>
-              <button type="button" (click)="dark.set(!dark())">{{ dark() ? 'Day view' : 'Night view' }}</button>
-              <button type="button" (click)="logout()">Log out</button>
-            </div>
-          </div>
-          <nav class="tabs" aria-label="Main">
-            <a routerLink="/" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">Dashboard</a>
-            <a routerLink="/book-in" routerLinkActive="active" ariaCurrentWhenActive="page">Book in</a>
-            <a routerLink="/book-out" routerLinkActive="active" ariaCurrentWhenActive="page">Book out</a>
-            <a routerLink="/traffic" routerLinkActive="active" ariaCurrentWhenActive="page">Traffic</a>
-            <a routerLink="/rulebook" routerLinkActive="active" ariaCurrentWhenActive="page">Rulebook</a>
-            @if (store.role() === 'SUPERVISOR') {
-              <a routerLink="/audit" routerLinkActive="active" ariaCurrentWhenActive="page">Audit</a>
+    <div class="app" [class.out]="!store.signedIn()">
+      @if (store.signedIn()) {
+        <aside class="side no-print" [class.open]="menu()">
+          <a class="brand" routerLink="/"><span class="mark"><app-icon name="truck" [size]="18" style="color: #111" /></span>Gatehouse Assist</a>
+          <button type="button" class="menu-btn" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">Menu</button>
+          <nav aria-label="Main">
+            @for (l of links(); track l.path) {
+              <a [routerLink]="l.path" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: l.path === '/' }">
+                <app-icon [name]="l.icon" />{{ l.label }}
+                @if (l.path === '/' && waiting()) { <span class="count" [attr.aria-label]="waiting() + ' need an answer'">{{ waiting() }}</span> }
+              </a>
             }
-            <a routerLink="/feedback" routerLinkActive="active" ariaCurrentWhenActive="page">Feedback</a>
           </nav>
-        </div>
-      </header>
-    }
-    <main class="shell">
-      @if (!store.storageWorks()) {
-        <p class="note stop" role="alert"><b>Not saved.</b> This browser is blocking storage, so nothing can be recorded. Try a normal window rather than a private one.</p>
+          <div class="foot">
+            <a class="tool alarm" routerLink="/emergency"><app-icon name="siren" />Emergency</a>
+            <button type="button" class="tool" (click)="dark.set(!dark())"><app-icon [name]="dark() ? 'sun' : 'moon'" />{{ dark() ? 'Day view' : 'Night view' }}</button>
+            <button type="button" class="tool" (click)="logout()"><app-icon name="log-out" />Log out</button>
+            <div class="who"><span class="avatar">{{ store.name[0] }}</span>
+              <span><b>{{ store.name }}</b>
+                <select aria-label="View as" [ngModel]="store.role()" (ngModelChange)="store.setRole($event)"><option value="SUPERVISOR">Supervisor</option><option value="OFFICER">Officer</option></select></span></div>
+          </div>
+        </aside>
       }
-      <router-outlet />
-    </main>
+      <div class="main">
+        <p class="demo-strip"><b>This demo is only for Yusuf.</b> Every company, vehicle and rule in it is invented. Not for live use.</p>
+        @if (store.signedIn() && incident(); as i) {
+          <a class="alarm-bar no-print" routerLink="/emergency"><app-icon name="siren" />Emergency open since {{ i.startedAt | ukTime }}. No vehicles may enter. Vehicles may leave. <u>Open the emergency log</u></a>
+        }
+        <main class="shell">
+          @if (!store.storageWorks()) {
+            <p class="note stop" role="alert" style="margin-bottom: 20px"><b>Not saved.</b> This browser is blocking storage, so nothing can be recorded. Try a normal window rather than a private one.</p>
+          }
+          <router-outlet />
+        </main>
+      </div>
+    </div>
     <div role="status" aria-live="polite">@if (store.toast()) { <div class="toast">{{ store.toast() }}</div> }</div>
   `,
 })
@@ -51,11 +52,25 @@ export class App {
   protected readonly store = inject(Store);
   private readonly router = inject(Router);
   protected readonly dark = signal(false);
+  protected readonly menu = signal(false);
+  protected readonly incident = computed(() => this.store.records().activeIncident());
+  protected readonly waiting = computed(() => this.store.records().summary().awaiting);
+  protected readonly links = computed(() => [
+    { path: '/', icon: 'map', label: 'Dashboard' },
+    { path: '/book-in', icon: 'log-in', label: 'Book in' },
+    { path: '/book-out', icon: 'log-out', label: 'Book out' },
+    { path: '/traffic', icon: 'table-2', label: 'Traffic' },
+    { path: '/rulebook', icon: 'book-open', label: 'Rulebook' },
+    { path: '/shift', icon: 'clipboard-check', label: 'Shift' },
+    ...(this.store.role() === 'SUPERVISOR' ? [{ path: '/audit', icon: 'history', label: 'Audit' }] : []),
+    { path: '/feedback', icon: 'message-square', label: 'Feedback' },
+  ]);
 
   constructor() {
     effect(() => {
       document.documentElement.dataset['theme'] = this.dark() ? 'dark' : 'light';
     });
+    this.router.events.subscribe((e) => e instanceof NavigationEnd && this.menu.set(false));
   }
   protected logout() {
     this.store.logout();

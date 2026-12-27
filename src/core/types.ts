@@ -46,6 +46,7 @@ export interface RuleNote {
 export interface GoodsOption {
   code: string;
   label: string;
+  icon: string;
   /** Set when this choice cannot be routed until the officer finds out more. */
   clarify?: string;
 }
@@ -73,7 +74,26 @@ export interface DemoVisit {
   departedMinutesAgo?: number;
   activities: (Partial<Draft> & { purpose: Purpose; goods: string })[];
 }
+/** Somewhere a vehicle can stop. x and y are where its rear sits, heading is where its front points. */
+export interface Place {
+  name: string;
+  x: number;
+  y: number;
+  heading: 'N' | 'E' | 'S' | 'W';
+  route: [number, number][];
+}
+export interface CallPolicy {
+  team: string;
+  attempts: number;
+  waitSeconds: number;
+  /** Load code to the reporting point an officer may choose once every call has gone unanswered. */
+  fallback: Record<string, string>;
+}
 export interface SiteContent {
+  places: Place[];
+  calls: CallPolicy;
+  handoverChecks: string[];
+  longStayMinutes: number;
   rulesVersion: string;
   rulesDate: string;
   rules: Rule[];
@@ -194,6 +214,34 @@ export interface Pass {
   at: string;
   officer: string;
 }
+export interface Call {
+  id: string;
+  visitId: string;
+  activityId: string;
+  at: string;
+  endedAt: string | null;
+  outcome: 'RINGING' | 'ANSWERED' | 'NO_ANSWER';
+  response: string;
+  officer: string;
+}
+export interface Incident {
+  id: string;
+  startedAt: string;
+  stoppedAt: string | null;
+  clearedAt: string | null;
+  clearedBy: string;
+  notes: { at: string; officer: string; text: string }[];
+}
+export interface Handover {
+  id: string;
+  at: string;
+  from: string;
+  to: string;
+  notes: string;
+  done: string[];
+  notDone: string[];
+  openVisits: string[];
+}
 export interface AuditEvent {
   id: string;
   at: string;
@@ -208,12 +256,15 @@ export interface AuditEvent {
   after: unknown;
 }
 export interface State {
-  schema: 1;
+  schema: 2;
   seq: number;
   visits: Visit[];
   activities: Activity[];
   decisions: Decision[];
   passes: Pass[];
+  calls: Call[];
+  incidents: Incident[];
+  handovers: Handover[];
   audit: AuditEvent[];
   requests: Record<string, string>;
   answers: Record<string, string>;

@@ -1,4 +1,4 @@
-import { DemoVisit, Rule, RuleNote, SiteContent, VehicleType } from '../core/types';
+import { DemoVisit, Place, Rule, RuleNote, SiteContent, VehicleType } from '../core/types';
 
 /**
  * An invented site. Every company, door, code, script and record here is made up for the demo.
@@ -235,58 +235,80 @@ const notes: Record<string, RuleNote> = {
   S16: { title: 'Recycling collection', why: 'Greenbarrow Recycling collects waste from the yard.', ask: 'the Yard Team' },
 };
 
-/* ---------- Dummy records ---------- */
+/* ---------- Dummy records ----------
+ * UK plates in the current style never use the letters I or Q, so none of these can belong to a real vehicle. */
 const live: DemoVisit[] = [
-  { registration: 'DEMO 101', vehicle: 'VAN', company: 'Bramble Couriers', minutesAgo: 24, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PARCELS' }] },
-  { registration: 'DEMO 102', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 52, entered: true, activities: [
+  { registration: 'QI24 TDW', vehicle: 'ARTIC', company: 'Tidewell Nurseries', minutesAgo: 4, activities: [{ purpose: 'DELIVERING', goods: 'PLANTS', trailer: 'TN-41' }] },
+  { registration: 'QI73 PND', vehicle: 'ARTIC', company: 'Pinder Pallets', minutesAgo: 9, activities: [{ purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-018', acks: [0] }] },
+  { registration: 'QI25 KSL', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 13, activities: [{ purpose: 'DELIVERING', goods: 'PACKING', trailer: 'KL-352' }] },
+  { registration: 'QI22 BRM', vehicle: 'VAN', company: 'Bramble Couriers', minutesAgo: 21, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PARCELS' }] },
+  { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Plants', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }] },
+  { registration: 'QI23 NWH', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 47, entered: true, activities: [
     { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2207' },
     { purpose: 'COLLECTING', goods: 'STANDARD', reference: 'JOB-4471', depot: 'MAIN' },
   ] },
-  { registration: 'DEMO 103', vehicle: 'ARTIC', company: 'Pinder Pallets', minutesAgo: 9, activities: [{ purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-018', acks: [0] }] },
-  { registration: 'DEMO 104', vehicle: 'VAN', company: 'Larkspur Plants', minutesAgo: 38, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }] },
-  { registration: 'DEMO 105', vehicle: 'ARTIC', company: 'Harrow Vale Foods', minutesAgo: 71, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0093' }] },
-  { registration: 'DEMO 106', vehicle: 'ARTIC', company: 'Tidewell Nurseries', minutesAgo: 5, activities: [{ purpose: 'DELIVERING', goods: 'PLANTS', trailer: 'TN-41' }] },
-  { registration: 'DEMO 107', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 95, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE', trailer: 'RIGID', adviceFrom: 'Yard Team', adviceNote: 'Use RIGID in the trailer box for now.' }] },
+  { registration: 'QI74 HVF', vehicle: 'ARTIC', company: 'Harrow Vale Foods', minutesAgo: 62, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0093' }] },
+  { registration: 'QI21 KLG', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 71, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'KL-340', reference: 'JOB-4466', depot: 'MAIN', reportingPoint: 'Door 7', adviceFrom: 'Transport Office' }] },
+  { registration: 'QI72 GBR', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 104, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE', trailer: 'RIGID', adviceFrom: 'Yard Team', adviceNote: 'Use RIGID in the trailer box for now.' }] },
 ];
 
-const past: [string, VehicleType, string, DemoVisit['activities'][number]][] = [
-  ['DEMO 201', 'ARTIC', 'Kestrel Lane Logistics', { purpose: 'DELIVERING', goods: 'PACKING', trailer: 'KL-330' }],
-  ['DEMO 202', 'VAN', 'Bramble Couriers', { purpose: 'COLLECTING', goods: 'PARCELS' }],
-  ['DEMO 203', 'ARTIC', 'Northwell Haulage', { purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'NW-2188', reference: '0045120', depot: 'MAIN', reportingPoint: 'Door 7', adviceFrom: 'Transport Office' }],
-  ['DEMO 204', 'ARTIC', 'Harrow Vale Foods', { purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0088' }],
-  ['DEMO 205', 'VAN', 'Quickfern Couriers', { purpose: 'DELIVERING', goods: 'PARCELS', reference: 'PARCELS', depot: 'PARCEL DESK', adviceFrom: 'Parcel Desk', adviceNote: 'Book it the same way as Bramble today.' }],
-  ['DEMO 206', 'ARTIC', 'Kestrel Lane Logistics', { purpose: 'DELIVERING', goods: 'STANDARD', trailer: 'KL-314', reportingPoint: 'Door 2', adviceFrom: 'Transport Office', acks: [0] }],
-  ['DEMO 207', 'VAN', 'Willowmere Nursery', { purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }],
-  ['DEMO 208', 'ARTIC', 'Pinder Pallets', { purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-022', reportingPoint: 'Front of Door 8', adviceFrom: 'Yard Team', acks: [0] }],
-  ['DEMO 209', 'ARTIC', 'Northwell Haulage', { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2195' }],
+const closed: [string, VehicleType, string, number, DemoVisit['activities'][number]][] = [
+  ['QI24 KSA', 'ARTIC', 'Kestrel Lane Logistics', 41, { purpose: 'DELIVERING', goods: 'PACKING', trailer: 'KL-330' }],
+  ['QI22 BRA', 'VAN', 'Bramble Couriers', 12, { purpose: 'COLLECTING', goods: 'PARCELS' }],
+  ['QI23 NWB', 'ARTIC', 'Northwell Haulage', 68, { purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'NW-2188', reference: '0045120', depot: 'MAIN', reportingPoint: 'Door 7', adviceFrom: 'Transport Office' }],
+  ['QI70 HVC', 'ARTIC', 'Harrow Vale Foods', 47, { purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0088' }],
+  ['QI25 QFN', 'VAN', 'Quickfern Couriers', 9, { purpose: 'DELIVERING', goods: 'PARCELS', reference: 'PARCELS', depot: 'PARCEL DESK', adviceFrom: 'Parcel Desk', adviceNote: 'Book it the same way as Bramble today.' }],
+  ['QI21 KSD', 'ARTIC', 'Kestrel Lane Logistics', 55, { purpose: 'DELIVERING', goods: 'STANDARD', trailer: 'KL-314', reportingPoint: 'Door 2', adviceFrom: 'Transport Office', acks: [0] }],
+  ['QI72 WLW', 'VAN', 'Willowmere Nursery', 23, { purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }],
+  ['QI73 PNE', 'ARTIC', 'Pinder Pallets', 36, { purpose: 'COLLECTING', goods: 'GREEN_PALLETS', trailer: 'PP-022', reportingPoint: 'Rear yard', adviceFrom: 'Yard Team', acks: [0] }],
+  ['QI24 NWF', 'ARTIC', 'Northwell Haulage', 31, { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2195' }],
 ];
-/** Three earlier days of closed visits, with times spread through the day. */
-const history: DemoVisit[] = [1, 2, 3].flatMap((day) =>
-  past.map(([registration, vehicle, company, activity], i) => {
-    const minutesAgo = day * 1440 - 190 + i * 43 + day * 7;
-    return { registration, vehicle, company, minutesAgo, entered: true, departedMinutesAgo: minutesAgo - 28 - ((i * 17 + day * 11) % 55), activities: [activity] };
+/** Closed visits through today and the three days before, with gaps and stays that vary. */
+const history: DemoVisit[] = [0, 1, 2, 3].flatMap((day) =>
+  closed.map(([registration, vehicle, company, stay, activity], i) => {
+    const minutesAgo = day * 1440 + 118 + i * 54 + ((i * 29 + day * 17) % 31);
+    return { registration, vehicle, company, minutesAgo, entered: true, departedMinutesAgo: minutesAgo - stay - ((i * 7 + day * 5) % 13), activities: [activity] };
   }),
 );
 
+/* ---------- The yard, drawn on an 866 by 486 plan ---------- */
+const IN: [number, number][] = [[96, 420], [96, 336]];
+const doors: Place[] = Array.from({ length: 9 }, (_, i) => {
+  const x = 186 + i * 62;
+  return { name: `Door ${i + 1}`, x, y: 232, heading: 'S', route: [...IN, [x, 336], [x, 302]] };
+});
+const places: Place[] = [
+  ...doors,
+  { name: 'Parcel Desk', x: 746, y: 232, heading: 'S', route: [...IN, [746, 336], [746, 270]] },
+  { name: 'Door 12', x: 782, y: 136, heading: 'E', route: [...IN, [822, 336], [822, 136], [816, 136]] },
+  { name: 'Rear yard', x: 280, y: 50, heading: 'E', route: [[96, 420], [96, 50], [272, 50]] },
+  { name: 'Recycling bay', x: 140, y: 50, heading: 'E', route: [[96, 420], [96, 50], [132, 50]] },
+  { name: 'Front of Door 8', x: 575, y: 378, heading: 'E', route: [...IN, [540, 336], [540, 378], [567, 378]] },
+];
+
 export const SAMPLE_SITE: SiteContent = {
   siteName: 'Oakfield sample site',
+  places,
+  calls: { team: 'Yard Team', attempts: 3, waitSeconds: 20, fallback: { GREEN_PALLETS: 'Rear yard', GREY_PALLETS: 'Front of Door 8' } },
+  handoverChecks: ['Radios charged and on their stands', 'Printer has paper', 'Pre-printed forms topped up', 'Gate keys counted', 'Floor clean and dry'],
+  longStayMinutes: 90,
   rulesVersion: 'sample 1.0',
   rulesDate: '2026-12-27',
   rules,
   notes,
   goods: [
-    { code: 'STANDARD', label: 'Standard load' },
-    { code: 'PARCELS', label: 'Parcels' },
-    { code: 'PLANTS', label: 'Garden plants' },
-    { code: 'CHILLED', label: 'Chilled goods' },
-    { code: 'PACKING', label: 'Packing materials' },
-    { code: 'CRATES', label: 'Returned crates' },
-    { code: 'EVENT', label: 'Event equipment' },
-    { code: 'GREEN_PALLETS', label: 'Green pallets' },
-    { code: 'GREY_PALLETS', label: 'Grey pallets' },
-    { code: 'PALLETS_UNSURE', label: 'Pallets, colour not known', clarify: 'Ask the driver whether the pallets are green or grey.' },
-    { code: 'WASTE', label: 'Waste and recycling' },
-    { code: 'UNKNOWN', label: 'Not known yet', clarify: 'Ask the driver what the load is.' },
+    { code: 'STANDARD', icon: 'box', label: 'Standard load' },
+    { code: 'PARCELS', icon: 'package', label: 'Parcels' },
+    { code: 'PLANTS', icon: 'sprout', label: 'Garden plants' },
+    { code: 'CHILLED', icon: 'snowflake', label: 'Chilled goods' },
+    { code: 'PACKING', icon: 'boxes', label: 'Packing materials' },
+    { code: 'CRATES', icon: 'warehouse', label: 'Returned crates' },
+    { code: 'EVENT', icon: 'tent', label: 'Event equipment' },
+    { code: 'GREEN_PALLETS', icon: 'layers', label: 'Green pallets' },
+    { code: 'GREY_PALLETS', icon: 'layers', label: 'Grey pallets' },
+    { code: 'PALLETS_UNSURE', icon: 'circle-help', label: 'Pallets, colour not known', clarify: 'Ask the driver whether the pallets are green or grey.' },
+    { code: 'WASTE', icon: 'recycle', label: 'Waste and recycling' },
+    { code: 'UNKNOWN', icon: 'circle-help', label: 'Not known yet', clarify: 'Ask the driver what the load is.' },
   ],
   depots: ['MAIN', 'GOODS IN', 'CHILLED', 'PACKING', 'PARCEL DESK', 'GARDEN', 'YARD'],
   points: {
@@ -350,6 +372,7 @@ export const SAMPLE_SITE: SiteContent = {
     { id: 'pallets', title: 'Pallets', lines: [
       'Always ask the colour and whether the driver is collecting or delivering. The company name alone does not tell you.',
       'Hold the driver at the gatehouse until the Yard Team answers, then record what they said.',
+      'Call up to three times and give each call the full wait. After that, the officer can choose the fallback point.',
     ] },
     { id: 'departures', title: 'Departures and stamps', lines: [
       'Search for the registration, check it against the vehicle, and tick each entry that is finished.',
@@ -361,8 +384,9 @@ export const SAMPLE_SITE: SiteContent = {
       'If the screen says Not saved, the record does not exist yet. Use the paper procedure and enter it later.',
     ] },
     { id: 'emergency', title: 'Emergency', lines: [
-      'Follow your official site emergency procedure. This demo does not monitor alarms and never says all clear.',
-      'Let vehicles out. Do not delay an evacuation for paperwork.',
+      'Follow your official site emergency procedure. This demo does not monitor alarms.',
+      'Start the emergency here to stop vehicles entering. Let vehicles out without waiting for paperwork.',
+      'An alarm that stops is not an all clear. Record who gave the all clear before entry opens again.',
     ] },
     { id: 'phrases', title: 'Useful phrases', lines: [
       '"Which company are you from?"',

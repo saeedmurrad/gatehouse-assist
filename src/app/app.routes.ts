@@ -5,7 +5,7 @@ import { Store } from './store';
 const signedIn: CanActivateFn = () => inject(Store).signedIn() || inject(Router).parseUrl('/login');
 
 export const routes: Routes = [
-  { path: 'login', title: 'Log in | Gatehouse Assist demo', loadComponent: () => import('./pages/login').then((m) => m.Login) },
+  { path: 'login', title: 'Log in | Gatehouse Assist demo', canActivate: [() => !inject(Store).signedIn() || inject(Router).parseUrl('/')], loadComponent: () => import('./pages/login').then((m) => m.Login) },
   {
     path: '',
     canActivate: [signedIn],
@@ -17,6 +17,8 @@ export const routes: Routes = [
       { path: 'pass/:id', title: 'Gate pass | Gatehouse Assist demo', loadComponent: () => import('./pages/pass').then((m) => m.PassPage) },
       { path: 'traffic', title: 'Traffic | Gatehouse Assist demo', loadComponent: () => import('./pages/traffic').then((m) => m.Traffic) },
       { path: 'rulebook', title: 'Rulebook | Gatehouse Assist demo', loadComponent: () => import('./pages/rulebook').then((m) => m.Rulebook) },
+      { path: 'shift', title: 'Shift | Gatehouse Assist demo', loadComponent: () => import('./pages/shift').then((m) => m.Shift) },
+      { path: 'emergency', title: 'Emergency | Gatehouse Assist demo', loadComponent: () => import('./pages/emergency').then((m) => m.Emergency) },
       { path: 'audit', title: 'Audit | Gatehouse Assist demo', loadComponent: () => import('./pages/audit').then((m) => m.Audit) },
       { path: 'feedback', title: 'Feedback | Gatehouse Assist demo', loadComponent: () => import('./pages/feedback').then((m) => m.Feedback) },
     ],

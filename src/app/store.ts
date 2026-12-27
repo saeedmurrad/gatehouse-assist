@@ -13,7 +13,7 @@ const browserStorage: Storage = {
     try {
       const raw = localStorage.getItem(RECORDS);
       const state = raw ? (JSON.parse(raw) as State) : null;
-      return state?.schema === 1 ? state : null;
+      return state?.schema === 2 ? state : null;
     } catch {
       return null;
     }
@@ -31,6 +31,7 @@ export class Store {
   readonly role = signal<Role>(this.session() === 'OFFICER' ? 'OFFICER' : 'SUPERVISOR');
   readonly name = DEMO_USER.name;
   readonly toast = signal('');
+  readonly clock = signal(new Date().toISOString());
   readonly storageWorks = signal(true);
   readonly core = new Gatehouse(SAMPLE_SITE, browserStorage, () => ({ id: DEMO_USER.username, name: this.name, role: this.role() }));
 
@@ -45,7 +46,10 @@ export class Store {
       if (e.key === RECORDS) this.reload();
     });
     // Keeps "time on site" current.
-    setInterval(() => this.version.update((v) => v + 1), 60_000);
+    setInterval(() => {
+      this.clock.set(new Date().toISOString());
+      this.version.update((v) => v + 1);
+    }, 30_000);
   }
 
   login(username: string, password: string): boolean {
@@ -102,6 +106,9 @@ export class Store {
   }
   goods(code: string) {
     return this.site.goods.find((g) => g.code === code)?.label ?? code;
+  }
+  goodsIcon(code: string) {
+    return this.site.goods.find((g) => g.code === code)?.icon ?? 'box';
   }
 
   private fill() {
