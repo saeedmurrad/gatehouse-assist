@@ -92,7 +92,7 @@ import { Tips } from '../ui/tips';
     .track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .track li { border-top: 5px solid var(--line-strong); padding-top: 9px; display: grid; color: var(--muted); font-size: 14px; } .track b { color: var(--text); font-size: 15px; }
     .track .done { border-color: var(--ok); } .track .now { border-color: var(--alarm); }
     .next { border-color: var(--red-line); }
-    .quickn { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; } .quickn .btn { justify-content: flex-start; }
+    .quickn { display: flex; flex-wrap: wrap; gap: 8px; }
     .cars { list-style: none; margin: 0; padding: 0; } .cars li { display: flex; gap: 14px; align-items: center; padding: 11px 20px; border-top: 1px solid var(--line); } .grow { flex: 1; line-height: 1.35; }
     .order { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; } .order li { display: grid; gap: 4px; align-content: start; }
     .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--red-soft); color: var(--red); font-weight: 700; margin-bottom: 4px; }
