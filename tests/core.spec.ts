@@ -4,8 +4,9 @@ import { evaluate } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
 import { placeFor } from '../src/core/places';
+import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
-import { Draft, Purpose, Role, State, VehicleType } from '../src/core/types';
+import { Draft, PlanLoadDraft, Purpose, Role, State, VehicleType } from '../src/core/types';
 
 const ev = (company: string, vehicle: VehicleType, purpose: Purpose, goods: string, trailer = '') =>
   evaluate(SAMPLE_SITE, { company, vehicle, purpose, goods, trailer });
@@ -265,5 +266,113 @@ describe('records', () => {
     expect(app.onSiteSeries(12).at(-1)!.count).toBe(6);
     expect(app.turnaround().length).toBeGreaterThan(5);
     expect(app.traffic({ status: 'CLOSED' }).every((r) => r.activity.status === 'COMPLETED')).toBe(true);
+  });
+});
+
+describe('daily plan', () => {
+  const load = (reference: string, collect: string, to: string[], over: Partial<PlanLoadDraft> = {}): PlanLoadDraft => ({
+    reference, day: '', collect, depart: '', mode: '', customer: 'Oakfield Fresh', from: 'Oakfield (Main)', temperature: '3',
+    drops: to.map((t, i) => ({ to: t, pallets: 10 + i, shipment: i ? '' : '771201', booking: '', loading: '' })), ...over,
+  });
+  const collection = (reference: string, company = 'Northwell Haulage'): NewVisit => ({
+    requestId: crypto.randomUUID(), registration: `QI20 ${reference.slice(-3)}`, registrationChecked: true, vehicle: 'ARTIC', company,
+    drafts: [{ ...emptyDraft('COLLECTING', 'STANDARD'), trailer: 'T-1', reference, depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }],
+  });
+
+  it('reads a load sheet and keeps a multi-drop load together', () => {
+    const rows = loadSheetRows([load('0045121', '14:30', ['Wexley RDC', 'Stanmoor RDC', 'Hollin Green RDC']), load('0045127', '15:30', ['Kirkby Vale RDC'])], '2026-12-27');
+    const p = parsePlan(parseDelimited(toCsv(rows)));
+    expect(p).toMatchObject({ layout: 'LOAD_SHEET', warnings: [] });
+    expect(p.loads.map((l) => [l.reference, l.collect, l.drops.length])).toEqual([['0045121', '14:30', 3], ['0045127', '15:30', 1]]);
+    expect(p.loads[0].drops[2]).toMatchObject({ to: 'Hollin Green RDC', pallets: 12 });
+  });
+  it('reads spreadsheet cells as well as text, and reports a row it cannot use', () => {
+    const p = parsePlan([
+      ['Printed 27/12/2026'],
+      ['Customer', 'Collection Point', 'Delivery Point', 'Del Date', 'Pallets', 'Temperature', 'Collection Time', 'Shipment', 'Load ID'],
+      ['Oakfield Fresh', 'Oakfield (Main)', 'Wexley RDC', new Date(Date.UTC(2026, 11, 27)), 5, 3, 0.25, 771202, 45121],
+      ['Oakfield Fresh', 'Oakfield (Main)', 'Stanmoor RDC', new Date(Date.UTC(2026, 11, 27)), 8, 3, null, null, 45121],
+      ['Oakfield Fresh', 'Oakfield (Main)', 'Penmarsh RDC', null, 20, 3, new Date(Date.UTC(1899, 11, 30, 16, 30)), 771208, null],
+    ]);
+    expect(p.loads).toHaveLength(1);
+    expect(p.loads[0]).toMatchObject({ reference: '45121', collect: '06:00' });
+    expect(p.warnings).toEqual(['Row 5 (Penmarsh RDC) has no Load ID, so it was left out.']);
+    expect([toDay('27/12/26'), toDay(46383), toTime('9.05'), toTime('25:00')]).toEqual(['2026-12-27', '2026-12-27', '09:05', '']);
+  });
+  it('reads a depot day sheet with dated blocks, merged cells and ditto marks', () => {
+    const hub = load('KL/26/4', '20:30', ['Thornwick', 'Wexley', 'Stanmoor'], { day: '2026-12-26', mode: 'Hub', depart: '21:00' });
+    const split = load('4467', '15:00', ['Kirkby Vale', 'Kirkby Vale North'], { day: '2026-12-27', mode: 'Direct', depart: '16:00' });
+    split.drops[0] = { ...split.drops[0], booking: '10:00', loading: 'Back Doors' };
+    split.drops[1] = { ...split.drops[1], booking: '13:00', loading: 'Head Board' };
+    const p = parsePlan(parseDelimited(toCsv(depotDayRows('Oakfield', [hub, split, load('4468', '16:00', ['Marlow Cross'], { day: '2026-12-27', mode: 'Direct' })], '2026-12-27'))));
+    expect(p).toMatchObject({ layout: 'DEPOT_DAY', days: ['2026-12-26', '2026-12-27'], warnings: [] });
+    expect(p.loads.map((l) => [l.reference, l.day, l.collect, l.mode, l.drops.length])).toEqual([
+      ['KL/26/4', '2026-12-26', '20:30', 'Hub', 3], ['4467', '2026-12-27', '15:00', 'Direct', 2], ['4468', '2026-12-27', '16:00', 'Direct', 1],
+    ]);
+    expect(p.loads[1].drops.map((d) => [d.to, d.booking, d.loading])).toEqual([['Kirkby Vale', '10:00', 'Back Doors'], ['Kirkby Vale North', '13:00', 'Head Board']]);
+  });
+  it('accepts headings as the hauliers print them, split over two rows', () => {
+    const p = parsePlan(parseDelimited([
+      'Collect\t\t\t27/12/2026',
+      'Depot\tDirect / Hub\tShipment\tFlowers (Pallets)\tTotal pallet space\tCollect Flowers\tDepart Flowers\tBooking\tLoading\tReference',
+      'Thornwick\tDirect\t880413\t26\t26.00\t06:00\t07:00\t11:00\tN/A\t4466',
+      'Marlow Cross\tDirect\t880416\t26\t26.00\t09:00\t10:00\t\tN/A\t',
+      '\t\t\t52\t52.00',
+    ].join('\n')));
+    expect(p.loads.map((l) => [l.reference, l.day, l.drops[0].pallets])).toEqual([['4466', '2026-12-27', 26], ['', '2026-12-27', 26]]);
+    expect(p.warnings[0]).toContain('Row 4 (Marlow Cross) has no reference yet');
+    expect(parsePlan([['Name', 'Qty']]).layout).toBeNull();
+  });
+  it('matches references the way an officer reads them', () => {
+    expect(referenceKey(' kl/26-4 ')).toBe('KL264');
+    expect(referenceKey('0045121')).toBe(referenceKey('45121'));
+    expect(referenceKey('0')).toBe('0');
+  });
+  it('a new upload replaces the plan for that haulier and day only', () => {
+    app.importPlan({ haulier: 'Northwell Haulage', day: '2026-12-27', layout: 'LOAD_SHEET', source: 'a.csv', loads: [load('0045121', '14:30', ['Wexley RDC']), load('0045127', '15:30', ['Kirkby Vale RDC'])] });
+    app.importPlan({ haulier: 'Kestrel Lane Logistics', day: '2026-12-27', layout: 'DEPOT_DAY', source: 'b.csv', loads: [load('4467', '15:00', ['Kirkby Vale'])] });
+    app.importPlan({ haulier: 'northwell haulage', day: '2026-12-27', layout: 'LOAD_SHEET', source: 'c.csv', loads: [load('0045128', '16:30', ['Penmarsh RDC'])] });
+    expect(app.plans('2026-12-27').map((p) => [p.plan.haulier, p.plan.source, p.loads.map((l) => l.reference)])).toEqual([
+      ['Kestrel Lane Logistics', 'b.csv', ['4467']], ['northwell haulage', 'c.csv', ['0045128']],
+    ]);
+    expect(code(() => app.importPlan({ haulier: '', day: '2026-12-27', layout: 'LOAD_SHEET', source: '', loads: [load('1', '', ['X'])] }))).toBe('INVALID');
+    expect(code(() => app.importPlan({ haulier: 'Northwell Haulage', day: '', layout: 'LOAD_SHEET', source: '', loads: [load('1', '', ['X'])] }))).toBe('INVALID');
+    role = 'OFFICER';
+    expect(code(() => app.removePlan(app.plans('2026-12-27')[0].plan.id))).toBe('FORBIDDEN');
+  });
+  it('checks a job reference against the plan and follows the load through the gate', () => {
+    app.importPlan({ haulier: 'Northwell Haulage', day: '2026-12-27', layout: 'LOAD_SHEET', source: 'a.csv', loads: [load('0045121', '10:30', ['Wexley RDC', 'Stanmoor RDC']), load('0045127', '15:30', ['Kirkby Vale RDC'])] });
+    app.importPlan({ haulier: 'Northwell Haulage', day: '2026-12-26', layout: 'LOAD_SHEET', source: 'y.csv', loads: [load('0045113', '09:30', ['Thornwick RDC'])] });
+    expect(app.planCheck('', 'Northwell Haulage')).toBeNull();
+    expect(app.planCheck('45121', 'Northwell Haulage')).toMatchObject({ state: 'ON_PLAN', otherHaulier: false, early: false, usedBy: null, load: { pallets: 21, dueIn: 30, progress: 'DUE' } });
+    expect(app.planCheck('0045127', 'Kestrel Lane Logistics')).toMatchObject({ state: 'ON_PLAN', otherHaulier: true, early: true });
+    expect(app.planCheck('0045113', 'Northwell Haulage')).toMatchObject({ state: 'OTHER_DAY', load: { progress: 'NO_RECORD' } });
+    expect(app.planCheck('9999', 'Northwell Haulage')).toMatchObject({ state: 'NOT_ON_PLAN', loadsToday: 2 });
+    expect(app.findReference('0045').map((l) => l.reference)).toEqual(['0045121', '0045127', '0045113']);
+
+    let v = app.createVisit(collection('0045121'));
+    expect(app.planCheck('0045121', 'Northwell Haulage')).toMatchObject({ usedBy: { id: v.id }, load: { progress: 'AT_GATE' } });
+    expect(app.planCheck('0045121', 'Northwell Haulage', v.id)!.usedBy).toBeNull();
+    v = app.confirmEntry(v.id, v.rowVersion);
+    expect(app.planSummary('2026-12-27')).toMatchObject({ loads: 2, here: 1, due: 1, collected: 0, next: { reference: '0045127' } });
+    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    expect(app.plans('2026-12-27')[0].loads.map((l) => l.progress)).toEqual(['COLLECTED', 'DUE']);
+    clock = '2026-12-27T17:00:00.000Z';
+    expect(app.planSummary('2026-12-27').overdue.map((l) => l.reference)).toEqual(['0045127']);
+  });
+  it('takes a load typed in from a paper plan, once', () => {
+    expect(app.planCheck('771', 'Pinder Pallets')!.state).toBe('NO_PLAN');
+    app.addPlanLoad('Pinder Pallets', '2026-12-27', load('PP-771', '11:00', ['Yard']));
+    expect(app.planCheck('pp771', 'Pinder Pallets')!.state).toBe('ON_PLAN');
+    expect(code(() => app.addPlanLoad('Pinder Pallets', '2026-12-27', load('PP 771', '', ['Yard'])))).toBe('INVALID');
+    expect(app.plans('2026-12-27')[0].plan.layout).toBe('BY_HAND');
+  });
+  it('the sample plans seed with loads collected, here and to come', () => {
+    seed(SAMPLE_SITE, storage, new Date('2026-12-27T13:40:00Z'));
+    clock = '2026-12-27T13:40:00.000Z';
+    app = open();
+    expect(app.planDays()).toEqual(['2026-12-27', '2026-12-26']);
+    expect(app.planSummary('2026-12-27')).toMatchObject({ loads: 12, collected: 1, here: 2, due: 9 });
+    expect(app.plans('2026-12-26').flatMap((p) => p.loads).find((l) => l.reference === 'KL/26/4')!.drops).toHaveLength(4);
   });
 });

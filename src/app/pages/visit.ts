@@ -8,10 +8,11 @@ import { EntryEditor } from '../ui/entry-editor';
 import { CallTracker } from '../ui/call-tracker';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
+import { PlanCheck } from '../ui/plan-check';
 import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, PlanCheck, YardMap, FORMAT],
   template: `
     @if (visit(); as v) {
       <div class="stack">
@@ -61,6 +62,7 @@ import { YardMap } from '../ui/yard-map';
                 @if (a.outcomeReason) { <div><dt>Closing note</dt><dd>{{ a.outcomeReason }}</dd></div> }
                 <div><dt>Rule used</dt><dd>{{ a.ruleId ? a.snapshot.evaluation.title : 'Manual check' }}</dd></div>
               </dl>
+              @if (isOpen() && a.purpose === 'COLLECTING' && a.goods === 'STANDARD' && a.reference) { <app-plan-check [reference]="a.reference" [company]="v.company" [ignoreVisit]="v.id" /> }
               @if (needsCall(a)) { <app-call-tracker [visit]="v" [activity]="a" /> }
               @if (a.status === 'AWAITING') { <div class="note wait"><b>Still needed</b><ul>@for (m of a.missing; track m) { <li>{{ m }}</li> }</ul></div> }
               <div class="row">
@@ -72,7 +74,7 @@ import { YardMap } from '../ui/yard-map';
                 @for (p of store.records().passes(a.id); track p.id) { <span class="muted small">{{ p.result === 'PRINTED' ? 'Pass printed' : 'Manual form used' }} at {{ p.at | ukTime }}</span> }
               </div>
             } @else {
-              <app-entry-editor [company]="v.company" [vehicle]="v.vehicle" [sharedTrailer]="a.sequence > 1 ? v.trailer : null" [showLoad]="true" [(draft)]="draft" />
+              <app-entry-editor [company]="v.company" [vehicle]="v.vehicle" [sharedTrailer]="a.sequence > 1 ? v.trailer : null" [showLoad]="true" [visitId]="v.id" [(draft)]="draft" />
               @if (a.status === 'BOOKED') { <label class="field"><span>Reason for the correction</span><input [ngModel]="reason()" (ngModelChange)="reason.set($event)" autocomplete="off" /></label> }
               <div class="row"><button type="button" class="btn primary" (click)="saveEdit(a)">Save details</button><button type="button" class="btn" (click)="close()">Cancel</button></div>
             }
@@ -81,7 +83,7 @@ import { YardMap } from '../ui/yard-map';
 
         @if (editing() === 'new') {
           <section class="stack"><h2>New entry</h2>
-            <app-entry-editor [company]="v.company" [vehicle]="v.vehicle" [sharedTrailer]="v.trailer" [showLoad]="true" [(draft)]="draft" />
+            <app-entry-editor [company]="v.company" [vehicle]="v.vehicle" [sharedTrailer]="v.trailer" [showLoad]="true" [visitId]="v.id" [(draft)]="draft" />
             <div class="row"><button type="button" class="btn primary" (click)="saveNew()">Add entry</button><button type="button" class="btn" (click)="close()">Cancel</button></div>
           </section>
         }

@@ -1,4 +1,4 @@
-import { DemoVisit, Place, Rule, RuleNote, SiteContent, VehicleType } from '../core/types';
+import { DemoVisit, Place, Rule, RuleNote, SamplePlan, SiteContent, VehicleType } from '../core/types';
 
 /**
  * An invented site. Every company, bay, code, script and record here is made up for the demo.
@@ -245,10 +245,10 @@ const live: DemoVisit[] = [
   { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Plants', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'PLANTS', acks: [0] }] },
   { registration: 'QI23 NWH', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 47, entered: true, activities: [
     { purpose: 'DELIVERING', goods: 'CRATES', trailer: 'NW-2207' },
-    { purpose: 'COLLECTING', goods: 'STANDARD', reference: 'JOB-4471', depot: 'MAIN' },
+    { purpose: 'COLLECTING', goods: 'STANDARD', reference: '0045126', depot: 'MAIN' },
   ] },
   { registration: 'QI74 HVF', vehicle: 'ARTIC', company: 'Harrow Vale Foods', minutesAgo: 62, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'CHILLED', trailer: 'HV-0093' }] },
-  { registration: 'QI21 KLG', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 71, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'KL-340', reference: 'JOB-4466', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }] },
+  { registration: 'QI21 KLG', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 71, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'KL-340', reference: '4466', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }] },
   { registration: 'QI72 GBR', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 104, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE', trailer: 'RIGID', adviceFrom: 'Yardman', adviceNote: 'Use RIGID in the trailer box for now.' }] },
 ];
 
@@ -267,9 +267,46 @@ const closed: [string, VehicleType, string, number, DemoVisit['activities'][numb
 const history: DemoVisit[] = [0, 1, 2, 3].flatMap((day) =>
   closed.map(([registration, vehicle, company, stay, activity], i) => {
     const minutesAgo = day * 1440 + 118 + i * 54 + ((i * 29 + day * 17) % 31);
-    return { registration, vehicle, company, minutesAgo, entered: true, departedMinutesAgo: minutesAgo - stay - ((i * 7 + day * 5) % 13), activities: [activity] };
+    // A job number is used once, so each day's collection carries its own.
+    const own = /^\d{7}$/.test(activity.reference ?? '') ? { ...activity, reference: String(Number(activity.reference) - day * 7).padStart(7, '0') } : activity;
+    return { registration, vehicle, company, minutesAgo, entered: true, departedMinutesAgo: minutesAgo - stay - ((i * 7 + day * 5) % 13), activities: [own] };
   }),
 );
+
+/* ---------- Daily collection plans ----------
+ * Two hauliers send a plan each day, each in its own layout. Times are minutes from now, so the demo always has
+ * loads that are collected, here and still to come. Every reference, depot and shipment number is invented. */
+const sheet = { customer: 'Oakfield Fresh', from: 'Oakfield (Main)', temperature: '3' };
+const plans: SamplePlan[] = [
+  {
+    haulier: 'Northwell Haulage',
+    layout: 'LOAD_SHEET',
+    loads: [
+      { ...sheet, reference: '0045120', collectIn: -260, drops: [{ to: 'Thornwick RDC', pallets: 26, shipment: '771201' }] },
+      { ...sheet, reference: '0045119', collectIn: -95, drops: [{ to: 'Calder Rise RDC', pallets: 14, shipment: '771200' }] },
+      { ...sheet, reference: '0045126', collectIn: -40, drops: [{ to: 'Marlow Cross RDC', pallets: 23, shipment: '771206' }] },
+      { ...sheet, reference: '0045121', collectIn: 50, drops: [{ to: 'Wexley RDC', pallets: 5, shipment: '771202' }, { to: 'Stanmoor RDC', pallets: 8, shipment: '771203' }, { to: 'Hollin Green RDC', pallets: 11, shipment: '771204' }] },
+      { ...sheet, reference: '0045127', collectIn: 110, drops: [{ to: 'Kirkby Vale RDC', pallets: 26, shipment: '771207' }] },
+      { ...sheet, reference: '0045128', collectIn: 170, drops: [{ to: 'Penmarsh RDC', pallets: 20, shipment: '771208' }] },
+      { ...sheet, reference: '0045131', collectIn: 290, drops: [{ to: 'Eastbrook RDC', pallets: 16, shipment: '771211' }, { to: 'Ashcombe Vale RDC', pallets: 9, shipment: '771212' }] },
+      { ...sheet, reference: '0045113', dayOffset: -1, collectIn: -240, drops: [{ to: 'Thornwick RDC', pallets: 24, shipment: '771188' }] },
+      { ...sheet, reference: '0045114', dayOffset: -1, collectIn: 60, drops: [{ to: 'Penmarsh RDC', pallets: 26, shipment: '771189' }] },
+    ],
+  },
+  {
+    haulier: 'Kestrel Lane Logistics',
+    layout: 'DEPOT_DAY',
+    loads: [
+      { reference: 'KL/26/4', dayOffset: -1, mode: 'Hub', collectIn: 420, depart: '21:00',
+        drops: [{ to: 'Thornwick', pallets: 9, shipment: '880412', booking: 'Consol' }, { to: 'Wexley', pallets: 12 }, { to: 'Stanmoor', pallets: 2 }, { to: 'Eastbrook', pallets: 1 }] },
+      { reference: '4466', mode: 'Direct', collectIn: -70, drops: [{ to: 'Thornwick', pallets: 26, shipment: '880413', booking: '11:00' }] },
+      { reference: '4467', mode: 'Direct', collectIn: 80, drops: [{ to: 'Kirkby Vale', pallets: 4, shipment: '880414', booking: '10:00', loading: 'Back Doors' }, { to: 'Kirkby Vale North', pallets: 22, shipment: '880415', booking: '13:00', loading: 'Head Board' }] },
+      { reference: '4468', mode: 'Direct', collectIn: 140, drops: [{ to: 'Marlow Cross', pallets: 26, shipment: '880416', booking: '16:00' }] },
+      { reference: '4470', mode: 'Direct', collectIn: 230, drops: [{ to: 'Penmarsh', pallets: 14, shipment: '880417', booking: '14:00', loading: 'Back Doors' }, { to: 'Hollin Green', pallets: 12, shipment: '880418', booking: '17:00', loading: 'Head Board' }] },
+      { reference: '4472', mode: 'Direct', collectIn: 320, drops: [{ to: 'Calder Rise', pallets: 26, shipment: '880419', booking: '18:00' }] },
+    ],
+  },
+];
 
 /* ---------- The yard, drawn on an 866 by 486 plan ---------- */
 const IN: [number, number][] = [[96, 420], [96, 336]];
@@ -362,6 +399,7 @@ export const SAMPLE_SITE: SiteContent = {
     ] },
     { id: 'collections', title: 'Collections', lines: [
       'Ask for the job number. If the driver has none, ask Dispatch and do not make one up.',
+      'Check the job number against the daily plan. If it is not on the plan, ask Dispatch before the lorry goes in.',
       'Dispatch gives the bay for each standard collection.',
       'If the lorry is early, call Dispatch before turning it away.',
     ] },
@@ -399,4 +437,6 @@ export const SAMPLE_SITE: SiteContent = {
     ] },
   ],
   demo: [...history, ...live],
+  plans,
+  earlyMinutes: 60,
 };

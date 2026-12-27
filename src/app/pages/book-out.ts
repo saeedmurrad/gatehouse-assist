@@ -29,7 +29,7 @@ const blank: Choice = { selected: false, outcome: 'COMPLETED', stamp: null, reas
           <div class="row between"><div class="row"><span class="plate lg">{{ v.registration }}</span><span class="strong">{{ v.company }}</span><span class="muted">in at {{ v.arrivedAt | ukTime }}, {{ store.records().elapsed(v) }} ago</span></div>
             <button type="button" class="btn sm" (click)="pick('')">Choose another vehicle</button></div>
           @if (v.status === 'AT_GATE') {
-            <p class="note wait"><b>Entry was never confirmed for this vehicle.</b> <a [routerLink]="['/visit', v.id]">Open the visit</a> to confirm entry or cancel it.</p>
+            <p class="note wait"><b>Entry was never confirmed for this vehicle.</b>&ngsp;<a [routerLink]="['/visit', v.id]">Open the visit</a> to confirm entry or cancel it.</p>
           } @else {
             <label class="check"><input type="checkbox" [ngModel]="checked()" (ngModelChange)="checked.set($event)" /><span>I have checked this registration against the vehicle</span></label>
             <div class="divided">

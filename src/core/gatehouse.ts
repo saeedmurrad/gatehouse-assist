@@ -1,7 +1,9 @@
 import { evaluate, missingItems } from './engine';
-import { csvCell, elapsed, minutesBetween, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
+import { referenceKey } from './plan';
+import { csvCell, elapsed, minutesBetween, nameKey, registrationKey, tidy, ukDate, ukDay, ukTime } from './text';
 import {
-  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Pass, Purpose, SiteContent, StampState, State, TrafficRow,
+  Activity, Actor, AuditEvent, Call, Decision, Draft, Evaluation, EvaluationInput, Handover, Incident, Pass, Plan, PlanCheck, PlanLayout, PlanLoad, PlanLoadDraft, PlanLoadView,
+  Purpose, SiteContent, StampState, State, TrafficRow,
   VehicleType, Visit, VisitView,
 } from './types';
 
@@ -31,6 +33,14 @@ export interface CheckoutLine {
   stamp: StampState | null;
   reason: string;
 }
+export interface PlanUpload {
+  haulier: string;
+  /** Used for loads whose sheet gives no collection date. */
+  day: string;
+  layout: PlanLayout;
+  source: string;
+  loads: PlanLoadDraft[];
+}
 export interface TrafficFilter {
   /** Matches the registration, company or reference. */
   text?: string;
@@ -44,7 +54,7 @@ export interface TrafficFilter {
   to?: string;
 }
 
-const emptyState = (): State => ({ schema: 3, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], audit: [], requests: {}, answers: {} });
+const emptyState = (): State => ({ schema: 4, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], plans: [], planLoads: [], audit: [], requests: {}, answers: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -170,6 +180,56 @@ export class Gatehouse {
       ...(i.stoppedAt ? [line(i.stoppedAt, 'Alarm stopped. All clear not yet given.')] : []),
       ...(i.clearedAt ? [line(i.clearedAt, `All clear given by ${i.clearedBy}. Vehicles may enter.`)] : []),
     ].sort((a, b) => a[0].localeCompare(b[0])).map((l) => l[1]).join('\n');
+  }
+  /* ---------- Daily collection plans ---------- */
+  /** Days that have a plan, newest first. */
+  planDays(): string[] {
+    return [...new Set(this.state.plans.map((p) => p.day))].sort().reverse();
+  }
+  plans(day: string): { plan: Plan; loads: PlanLoadView[] }[] {
+    return this.state.plans
+      .filter((p) => p.day === day)
+      .sort((a, b) => a.haulier.localeCompare(b.haulier))
+      .map((plan) => ({ plan, loads: this.state.planLoads.filter((l) => l.planId === plan.id).map((l) => this.loadView(l)).sort((a, b) => (a.collect || '99').localeCompare(b.collect || '99')) }));
+  }
+  planSummary(day: string) {
+    const loads = this.plans(day).flatMap((p) => p.loads);
+    const count = (...states: PlanLoadView['progress'][]) => loads.filter((l) => states.includes(l.progress)).length;
+    return {
+      loads: loads.length, collected: count('COLLECTED', 'LEFT_WITHOUT'), here: count('AT_GATE', 'ON_SITE'), due: count('DUE'),
+      next: loads.filter((l) => l.progress === 'DUE' && l.dueIn !== null && l.dueIn >= 0).sort((a, b) => a.dueIn! - b.dueIn!)[0] ?? null,
+      overdue: loads.filter((l) => l.progress === 'DUE' && l.dueIn !== null && l.dueIn < -this.content.earlyMinutes),
+    };
+  }
+  /** Every planned load whose reference contains what was typed. Exact matches first, then today's, then the newest day. */
+  findReference(typed: string): PlanLoadView[] {
+    const key = referenceKey(typed);
+    if (key.length < 2) return [];
+    const today = ukDay(this.now());
+    const rank = (l: PlanLoad) => Number(l.key !== key) * 4 + Number(l.day !== today) * 2;
+    return this.state.planLoads
+      .filter((l) => l.key.includes(key))
+      .sort((a, b) => rank(a) - rank(b) || b.day.localeCompare(a.day) || a.reference.localeCompare(b.reference))
+      .slice(0, 12)
+      .map((l) => this.loadView(l));
+  }
+  /** What the plan says about a job reference given at the gate. Advice only: it never blocks a booking. */
+  planCheck(reference: string, company: string, ignoreVisitId = ''): PlanCheck | null {
+    const key = referenceKey(reference);
+    if (!key) return null;
+    const today = ukDay(this.now());
+    const loadsToday = this.state.planLoads.filter((l) => l.day === today).length;
+    const exact = this.state.planLoads.filter((l) => l.key === key).sort((a, b) => Number(a.day !== today) - Number(b.day !== today) || b.day.localeCompare(a.day));
+    const used = this.state.activities.find((a) => a.purpose === 'COLLECTING' && a.status !== 'CANCELLED' && a.visitId !== ignoreVisitId && referenceKey(a.reference) === key
+      && Math.abs(Date.parse(this.now()) - Date.parse(this.state.visits.find((v) => v.id === a.visitId)!.arrivedAt)) < 36 * 3_600_000);
+    const usedBy = used ? this.state.visits.find((v) => v.id === used.visitId)! : null;
+    if (!exact.length) return { state: loadsToday ? 'NOT_ON_PLAN' : 'NO_PLAN', load: null, otherHaulier: false, usedBy, early: false, loadsToday };
+    const load = this.loadView(exact[0]);
+    return {
+      state: load.day === today ? 'ON_PLAN' : 'OTHER_DAY', load, usedBy, loadsToday,
+      otherHaulier: !!tidy(company) && nameKey(company) !== nameKey(load.haulier),
+      early: load.day === today && load.dueIn !== null && load.dueIn > this.content.earlyMinutes,
+    };
   }
   summary() {
     const today = ukDay(this.now());
@@ -466,6 +526,55 @@ export class Gatehouse {
     });
   }
 
+  /* ---------- Daily collection plans ---------- */
+  /** Saves an uploaded plan. A haulier has one plan a day, so a new upload replaces the earlier one for that day. */
+  importPlan(up: PlanUpload): Plan[] {
+    return this.change((s) => {
+      const haulier = tidy(up.haulier);
+      if (!haulier) throw new GatehouseError('INVALID', 'Choose the haulier this plan is for.');
+      const usable = up.loads.filter((l) => l.drops.length);
+      if (!usable.length) throw new GatehouseError('INVALID', 'No loads were found in that sheet.');
+      const days = [...new Set(usable.map((l) => l.day || up.day))].sort();
+      if (days.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new GatehouseError('INVALID', 'Choose the day this plan is for.');
+      return days.map((day) => {
+        const old = s.plans.filter((p) => p.day === day && nameKey(p.haulier) === nameKey(haulier));
+        s.plans = s.plans.filter((p) => !old.includes(p));
+        s.planLoads = s.planLoads.filter((l) => !old.some((p) => p.id === l.planId));
+        const plan: Plan = { id: this.id(s, 'N'), haulier, day, layout: up.layout, source: tidy(up.source), uploadedAt: this.now(), uploadedBy: this.actor().name };
+        s.plans.push(plan);
+        const mine = usable.filter((l) => (l.day || up.day) === day);
+        for (const l of mine) s.planLoads.push({ ...structuredClone(l), reference: tidy(l.reference), day, id: this.id(s, 'L'), planId: plan.id, haulier, key: referenceKey(l.reference) });
+        this.log(s, 'plan', plan.id, null, 'PLAN', `Daily plan ${old.length ? 'replaced' : 'uploaded'} for ${haulier}, ${ukDate(`${day}T12:00:00Z`)}: ${mine.length} ${mine.length === 1 ? 'load' : 'loads'}`, old[0] ?? null, plan);
+        return plan;
+      });
+    });
+  }
+  /** Adds one load typed in from a paper plan. */
+  addPlanLoad(haulier: string, day: string, load: PlanLoadDraft): PlanLoad {
+    return this.change((s) => {
+      const name = tidy(haulier);
+      if (!name) throw new GatehouseError('INVALID', 'Enter the haulier.');
+      if (!referenceKey(load.reference)) throw new GatehouseError('INVALID', 'Enter the job reference.');
+      if (s.planLoads.some((l) => l.day === day && l.key === referenceKey(load.reference))) throw new GatehouseError('INVALID', `Reference ${tidy(load.reference)} is already on the plan for that day.`);
+      let plan = s.plans.find((p) => p.day === day && nameKey(p.haulier) === nameKey(name));
+      if (!plan) s.plans.push((plan = { id: this.id(s, 'N'), haulier: name, day, layout: 'BY_HAND', source: 'Added by hand', uploadedAt: this.now(), uploadedBy: this.actor().name }));
+      const saved: PlanLoad = { ...structuredClone(load), reference: tidy(load.reference), day, id: this.id(s, 'L'), planId: plan.id, haulier: plan.haulier, key: referenceKey(load.reference) };
+      s.planLoads.push(saved);
+      this.log(s, 'plan', plan.id, null, 'PLAN', `Load ${saved.reference} added by hand to the plan for ${plan.haulier}`, null, saved);
+      return saved;
+    });
+  }
+  removePlan(planId: string): void {
+    this.supervisorOnly('remove a plan');
+    this.change((s) => {
+      const plan = s.plans.find((p) => p.id === planId);
+      if (!plan) throw new GatehouseError('NOT_FOUND', 'That plan no longer exists.');
+      s.plans = s.plans.filter((p) => p.id !== planId);
+      s.planLoads = s.planLoads.filter((l) => l.planId !== planId);
+      this.log(s, 'plan', planId, null, 'PLAN', `Daily plan removed for ${plan.haulier}, ${ukDate(`${plan.day}T12:00:00Z`)}`, plan, null);
+    });
+  }
+
   /* ---------- Passes, feedback, export ---------- */
   recordPass(activityId: string, result: Pass['result']): void {
     this.change((s) => {
@@ -490,6 +599,29 @@ export class Gatehouse {
   }
 
   /* ---------- Internals ---------- */
+  /** Works out how far a planned load has got from the booking records. The plan itself is never changed by a booking. */
+  private loadView(l: PlanLoad): PlanLoadView {
+    const now = this.now();
+    const today = ukDay(now);
+    const near = (v: Visit) => Math.abs(Date.parse(`${l.day}T12:00:00Z`) - Date.parse(v.arrivedAt)) < 36 * 3_600_000;
+    const hit = l.key
+      ? this.state.activities
+          .filter((a) => a.purpose === 'COLLECTING' && a.status !== 'CANCELLED' && referenceKey(a.reference) === l.key)
+          .map((a) => ({ a, v: this.state.visits.find((v) => v.id === a.visitId)! }))
+          .filter(({ v }) => near(v))
+          .sort((x, y) => y.v.arrivedAt.localeCompare(x.v.arrivedAt))[0]
+      : undefined;
+    const progress: PlanLoadView['progress'] = !hit
+      ? l.day < today ? 'NO_RECORD' : 'DUE'
+      : hit.v.status === 'AT_GATE' ? 'AT_GATE' : hit.v.status === 'ON_SITE' ? 'ON_SITE' : hit.a.status === 'NOT_COMPLETED' ? 'LEFT_WITHOUT' : 'COLLECTED';
+    const [h, m] = l.collect.split(':').map(Number);
+    const [nh, nm] = ukTime(now).split(':').map(Number);
+    const days = Math.round((Date.parse(`${l.day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+    return {
+      ...l, progress, visit: hit?.v ?? null, pallets: l.drops.reduce((sum, d) => sum + (d.pallets ?? 0), 0),
+      dueIn: l.collect ? days * 1440 + h * 60 + m - (nh * 60 + nm) : null,
+    };
+  }
   private view(v: Visit): VisitView {
     return { ...v, activities: this.state.activities.filter((a) => a.visitId === v.id).sort((a, b) => a.sequence - b.sequence) };
   }

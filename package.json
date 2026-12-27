@@ -18,6 +18,7 @@
     "@angular/router": "^22.3.0",
     "@fontsource-variable/hanken-grotesk": "^6.0.1",
     "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "read-excel-file": "^9.3.32",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

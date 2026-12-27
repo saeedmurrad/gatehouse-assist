@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { missingItems } from '../../core/engine';
 import { emptyDraft } from '../../core/gatehouse';
 import { Draft, Purpose, VehicleType } from '../../core/types';
@@ -30,6 +30,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
         }
       </ol>
       @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
+      @if (fromPlan && step() < 3) { <p class="note ok"><b>From the daily plan.</b> Reference {{ fromPlan }} for {{ company() }} is filled in as a standard collection. Check the vehicle as usual.</p> }
 
       @if (step() < 3) {
         <div class="split">
@@ -156,6 +157,16 @@ export class BookIn {
   protected readonly goods = signal<Record<Purpose, string>>({ COLLECTING: '', DELIVERING: '' });
   protected readonly drafts = signal<Draft[]>([]);
   private route = '';
+  /** Set when the officer came here from a load on the daily plan. */
+  protected readonly fromPlan = inject(ActivatedRoute).snapshot.queryParamMap.get('reference') ?? '';
+
+  constructor() {
+    const company = inject(ActivatedRoute).snapshot.queryParamMap.get('company');
+    if (!this.fromPlan || !company) return;
+    this.company.set(company);
+    this.purpose.set('COLLECTING');
+    this.goods.set({ COLLECTING: 'STANDARD', DELIVERING: '' });
+  }
 
   protected readonly open = computed(() => this.store.records().openVisits());
   protected readonly duplicates = computed(() => this.store.records().openWithExactly(this.registration()));
@@ -199,7 +210,9 @@ export class BookIn {
     if (this.purposes().some((p) => !this.goods()[p])) return this.error.set('Choose the load. If you do not know it, choose "Not known yet".');
     const route = JSON.stringify([this.company(), this.vehicle(), this.trailer(), this.purposes().map((p) => [p, this.goods()[p]])]);
     // Going back and changing nothing keeps what was typed. Changing the route starts the details again.
-    if (route !== this.route) this.drafts.set(this.purposes().map((p) => ({ ...emptyDraft(p, this.goods()[p]), trailer: this.trailer() })));
+    if (route !== this.route) {
+      this.drafts.set(this.purposes().map((p) => ({ ...emptyDraft(p, this.goods()[p]), trailer: this.trailer(), reference: p === 'COLLECTING' && this.goods()[p] === 'STANDARD' ? this.fromPlan : '' })));
+    }
     this.route = route;
     this.go(3);
   }

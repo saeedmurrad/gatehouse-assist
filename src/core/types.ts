@@ -109,6 +109,9 @@ export interface SiteContent {
   guide: GuideSection[];
   notices: { earlyArrival: string; stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
   demo: DemoVisit[];
+  plans: SamplePlan[];
+  /** Minutes before the planned collection time at which an arrival counts as early. */
+  earlyMinutes: number;
 }
 
 /* ---------- Rule evaluation ---------- */
@@ -242,6 +245,67 @@ export interface Handover {
   notDone: string[];
   openVisits: string[];
 }
+/* ---------- Daily collection plans ---------- */
+export type PlanLayout = 'LOAD_SHEET' | 'DEPOT_DAY' | 'BY_HAND';
+export interface PlanDrop {
+  to: string;
+  pallets: number | null;
+  shipment: string;
+  booking: string;
+  loading: string;
+}
+/** One lorry load. Several delivery points can ride on one reference. */
+export interface PlanLoadDraft {
+  reference: string;
+  /** YYYY-MM-DD when the sheet gives a collection date, otherwise empty. */
+  day: string;
+  collect: string;
+  depart: string;
+  mode: string;
+  customer: string;
+  from: string;
+  temperature: string;
+  drops: PlanDrop[];
+}
+export interface Plan {
+  id: string;
+  haulier: string;
+  day: string;
+  layout: PlanLayout;
+  source: string;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+export interface PlanLoad extends PlanLoadDraft {
+  id: string;
+  planId: string;
+  haulier: string;
+  key: string;
+}
+export type PlanProgress = 'DUE' | 'AT_GATE' | 'ON_SITE' | 'COLLECTED' | 'LEFT_WITHOUT' | 'NO_RECORD';
+export interface PlanLoadView extends PlanLoad {
+  progress: PlanProgress;
+  pallets: number;
+  visit: Visit | null;
+  /** Minutes from now until the planned collection time. Negative once it has passed. Null when the sheet gives no time. */
+  dueIn: number | null;
+}
+export interface PlanCheck {
+  state: 'ON_PLAN' | 'OTHER_DAY' | 'NOT_ON_PLAN' | 'NO_PLAN';
+  load: PlanLoadView | null;
+  /** The plan names a different haulier from the one being booked in. */
+  otherHaulier: boolean;
+  /** Another open or finished visit already used this reference. */
+  usedBy: Visit | null;
+  early: boolean;
+  loadsToday: number;
+}
+export interface SamplePlan {
+  haulier: string;
+  layout: 'LOAD_SHEET' | 'DEPOT_DAY';
+  /** collectIn is minutes from now, so the sample day always has loads behind and ahead of the clock. */
+  loads: (Omit<Partial<PlanLoadDraft>, 'drops'> & { reference: string; drops: (Partial<PlanDrop> & { to: string })[]; dayOffset?: number; collectIn: number })[];
+}
 export interface AuditEvent {
   id: string;
   at: string;
@@ -256,7 +320,7 @@ export interface AuditEvent {
   after: unknown;
 }
 export interface State {
-  schema: 3;
+  schema: 4;
   seq: number;
   visits: Visit[];
   activities: Activity[];
@@ -265,6 +329,8 @@ export interface State {
   calls: Call[];
   incidents: Incident[];
   handovers: Handover[];
+  plans: Plan[];
+  planLoads: PlanLoad[];
   audit: AuditEvent[];
   requests: Record<string, string>;
   answers: Record<string, string>;

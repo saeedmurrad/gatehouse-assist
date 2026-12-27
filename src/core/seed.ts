@@ -1,5 +1,7 @@
 import { emptyDraft, Gatehouse, Storage } from './gatehouse';
-import { FIELD_NAMES, SiteContent, State } from './types';
+import { depotDayRows, loadSheetRows, parsePlan } from './plan';
+import { ukDay, ukTime } from './text';
+import { FIELD_NAMES, PlanLoadDraft, SamplePlan, SiteContent, State } from './types';
 
 /** Fills an empty store by running the dummy visits through the same steps an officer would. */
 export function seed(content: SiteContent, storage: Storage, at: Date): void {
@@ -30,5 +32,35 @@ export function seed(content: SiteContent, storage: Storage, at: Date): void {
       app.checkout(v.id, v.rowVersion, true, v.activities.map((a) => ({ activityId: a.id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' })));
     }
   });
-  storage.write(memory!);
+  // Plans go through the same sheet reader as an upload, so the demo shows what a real file would produce.
+  setClock(330);
+  for (const plan of content.plans) {
+    for (const { day, rows } of sampleSheets(content, plan, at)) {
+      const parsed = parsePlan(rows);
+      app.importPlan({ haulier: plan.haulier, day, layout: parsed.layout!, source: `${plan.haulier.toLowerCase().replace(/ /g, '-')}-plan.csv`, loads: parsed.loads });
+    }
+  }
+  // The seed jumps about in time, so put the trail in the order the events are dated before anyone reads it.
+  const state: State = memory!;
+  state.audit.sort((a, b) => a.at.localeCompare(b.at));
+  storage.write(state);
+}
+
+/** The sample plans as the hauliers would send them: one sheet a day for a load sheet, one sheet with dated blocks for a depot day sheet. */
+export function sampleSheets(content: SiteContent, plan: SamplePlan, at: Date): { day: string; rows: string[][] }[] {
+  const dayOf = (offset: number) => ukDay(new Date(at.getTime() + offset * 86_400_000).toISOString());
+  const [h, m] = ukTime(at.toISOString()).split(':').map(Number);
+  // Planned times sit on the half hour and stay inside the day they belong to.
+  const clock = (minutes: number) => {
+    const t = Math.min(23 * 60 + 30, Math.max(0, Math.round((h * 60 + m + minutes) / 30) * 30));
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  };
+  const loads: PlanLoadDraft[] = plan.loads.map((l) => ({
+    reference: l.reference, day: dayOf(l.dayOffset ?? 0), collect: clock(l.collectIn), depart: l.depart ?? (plan.layout === 'DEPOT_DAY' ? clock(l.collectIn + 60) : ''),
+    mode: l.mode ?? '', customer: l.customer ?? '', from: l.from ?? '', temperature: l.temperature ?? '',
+    drops: l.drops.map((d) => ({ to: d.to, pallets: d.pallets ?? null, shipment: d.shipment ?? '', booking: d.booking ?? '', loading: d.loading ?? '' })),
+  }));
+  const today = dayOf(0);
+  if (plan.layout === 'DEPOT_DAY') return [{ day: today, rows: depotDayRows(content.siteName.replace(/ sample site$/, ''), loads, today) }];
+  return [...new Set(loads.map((l) => l.day))].sort().map((day) => ({ day, rows: loadSheetRows(loads.filter((l) => l.day === day), day) }));
 }

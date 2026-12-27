@@ -59,6 +59,7 @@ export class App {
     { path: '/', icon: 'map', label: 'Dashboard' },
     { path: '/book-in', icon: 'log-in', label: 'Book in' },
     { path: '/book-out', icon: 'log-out', label: 'Book out' },
+    { path: '/plan', icon: 'clipboard-list', label: 'Daily plan' },
     { path: '/traffic', icon: 'table-2', label: 'Traffic' },
     { path: '/rulebook', icon: 'book-open', label: 'Rulebook' },
     { path: '/shift', icon: 'clipboard-check', label: 'Shift' },

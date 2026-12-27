@@ -13,6 +13,8 @@ Every company, vehicle, bay, rule and script in it is invented. It is not for li
 - Makes two entries when a vehicle delivers and collects, with unloading first.
 - Books vehicles out only once each entry is dealt with. A missing stamp needs a recorded decision.
 - Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
+- Takes each haulier's daily collection plan from an Excel or CSV file, or pasted rows, in two layouts: a load sheet with a Load ID column and a depot day sheet with a Reference column.
+- Checks a job reference against the plan, on its own screen and inside Book in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.
 - Records shift handovers against a short checklist.
 - Includes a dashboard, traffic register, printable gate pass, searchable rulebook, audit trail and feedback page.
 
@@ -24,7 +26,8 @@ It only advises. It never opens a gate, sends a radio message, issues a pass or 
 - The login is for show. This is a static page, so anyone can read its source and the login protects nothing.
 - "Supervisor" and "Officer" show what each role would see. They are not real access control.
 - The yard plan shows where each vehicle was sent. It does not track vehicles.
-- Importing a daily plan is not built yet.
+- The plan check advises. A reference that is not on the plan does not stop a booking.
+- Plans are read from .xlsx and .csv files. A PDF or a photo of a plan cannot be read.
 
 ## Run it
 
@@ -42,6 +45,7 @@ npm run test:e2e   # browser tests against the build
 
 - `src/core` holds the rules engine and all booking logic. It knows nothing about the screen or where records are kept, so a server can reuse it.
 - `src/content/sample-site.ts` holds everything specific to one site, including the yard plan. Keep a real site's version out of public repositories.
+- `src/core/plan.ts` reads the two plan layouts. A row it cannot read is reported and left out.
 - `src/app` holds the Angular screens.
 
 The published site is the contents of `dist/gatehouse-assist/browser`, pushed to the `gh-pages` branch.
@@ -49,4 +53,5 @@ The published site is the contents of `dist/gatehouse-assist/browser`, pushed to
 ## Credits
 
 - Icons are from [Lucide](https://lucide.dev), under the ISC licence.
+- Excel files are read with [read-excel-file](https://gitlab.com/catamphetamine/read-excel-file), under the MIT licence.
 - Fonts are Hanken Grotesk and Barlow Semi Condensed, under the SIL Open Font Licence, packaged by [Fontsource](https://fontsource.org).

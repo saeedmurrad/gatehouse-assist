@@ -15,6 +15,7 @@ export const routes: Routes = [
       { path: 'book-out', title: 'Book out | Gatehouse Assist demo', loadComponent: () => import('./pages/book-out').then((m) => m.BookOut) },
       { path: 'visit/:id', title: 'Visit | Gatehouse Assist demo', loadComponent: () => import('./pages/visit').then((m) => m.VisitPage) },
       { path: 'pass/:id', title: 'Gate pass | Gatehouse Assist demo', loadComponent: () => import('./pages/pass').then((m) => m.PassPage) },
+      { path: 'plan', title: 'Daily plan | Gatehouse Assist demo', loadComponent: () => import('./pages/plan').then((m) => m.PlanPage) },
       { path: 'traffic', title: 'Traffic | Gatehouse Assist demo', loadComponent: () => import('./pages/traffic').then((m) => m.Traffic) },
       { path: 'rulebook', title: 'Rulebook | Gatehouse Assist demo', loadComponent: () => import('./pages/rulebook').then((m) => m.Rulebook) },
       { path: 'shift', title: 'Shift | Gatehouse Assist demo', loadComponent: () => import('./pages/shift').then((m) => m.Shift) },

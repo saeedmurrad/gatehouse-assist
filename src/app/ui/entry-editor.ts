@@ -4,6 +4,7 @@ import { FIELD_LABELS, changedFields, missingItems, needsAdvice } from '../../co
 import { Draft, FIELD_NAMES, FieldKind, FieldName, VehicleType } from '../../core/types';
 import { Store } from '../store';
 import { Icon } from './icon';
+import { PlanCheck } from './plan-check';
 import { YardMap } from './yard-map';
 
 let nextId = 0;
@@ -11,7 +12,7 @@ let nextId = 0;
 /** One collection or delivery: suggested values on the left, what to say and where to send on the right. */
 @Component({
   selector: 'app-entry-editor',
-  imports: [FormsModule, Icon, YardMap],
+  imports: [FormsModule, Icon, PlanCheck, YardMap],
   template: `
     @let e = evaluation();
     <div class="split">
@@ -48,6 +49,7 @@ let nextId = 0;
             <datalist [id]="id + 'depots'">@for (d of store.site.depots; track d) { <option [value]="d"></option> }</datalist>
             <datalist [id]="id + 'places'">@for (p of store.site.places; track p.name) { <option [value]="p.name"></option> }</datalist>
           </div>
+          @if (planned()) { <app-plan-check [reference]="draft().reference" [company]="company()" [ignoreVisit]="visitId()" [depot]="draft().depot" (fill)="edit('depot', $event)" /> }
           @if (advice()) {
             <fieldset class="note stack tight">
               <legend class="strong" style="float: left; width: 100%">Advice you were given</legend>
@@ -102,6 +104,8 @@ export class EntryEditor {
   /** Second and later entries share the trailer already recorded on the visit. */
   readonly sharedTrailer = input<string | null>(null);
   readonly showLoad = input(false);
+  /** The visit this entry belongs to once it is saved, so the plan check does not count it twice. */
+  readonly visitId = input('');
   readonly draft = model.required<Draft>();
 
   protected readonly store = inject(Store);
@@ -111,6 +115,8 @@ export class EntryEditor {
   protected readonly tone: Record<FieldKind, string> = { SUGGESTED: 'ok', DRIVER: '', ADVICE: 'wait', PENDING: 'wait' };
   protected readonly open = computed(() => this.store.records().openVisits());
 
+  /** Standard collections come with a job number, which is what the daily plan lists. */
+  protected readonly planned = computed(() => this.draft().purpose === 'COLLECTING' && this.draft().goods === 'STANDARD');
   private readonly shared = computed(() => this.sharedTrailer() !== null);
   protected readonly fields = computed(() => FIELD_NAMES.filter((f) => f !== 'trailer' || !this.shared()));
   // Only the inputs that affect a rule, so typing a reference does not re-run the suggestions.

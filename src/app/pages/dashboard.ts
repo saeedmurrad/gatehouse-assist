@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ukTime, ukWeekday } from '../../core/text';
+import { listed, ukDay, ukTime, ukWeekday } from '../../core/text';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
@@ -71,6 +71,16 @@ import { YardMap } from '../ui/yard-map';
               </a>
             } @empty { <p class="muted">Nothing needs you right now.</p> }
           </section>
+          @if (plan().loads) {
+            <section class="panel stack tight">
+              <div class="phead" style="margin: 0"><h2>Today's plan</h2><a class="act" routerLink="/plan">Open plan<app-icon name="chevron-right" [size]="16" /></a></div>
+              <div class="meter" role="img" [attr.aria-label]="plan().collected + ' of ' + plan().loads + ' collections done'">
+                <i class="done" [style.flex-grow]="plan().collected"></i><i class="here" [style.flex-grow]="plan().here"></i><i [style.flex-grow]="plan().due"></i></div>
+              <p><b>{{ plan().collected }} of {{ plan().loads }}</b> collected, {{ plan().here }} here now, {{ plan().due }} to come.</p>
+              @if (plan().next; as n) { <p class="muted">Next: <b>{{ n.reference }}</b>, {{ n.haulier }}, {{ n.collect }}.</p> }
+              @if (plan().overdue.length) { <p class="note wait">Not arrived: {{ overdue() }}.</p> }
+            </section>
+          }
           <section class="panel">
             <div class="phead"><h2>Latest</h2></div>
             <ul class="log">@for (e of feed(); track e.id) { <li><span class="when">{{ e.at | ukTime }}</span><span>{{ e.summary }}</span></li> }</ul>
@@ -121,6 +131,7 @@ import { YardMap } from '../ui/yard-map';
     .dot.wait { background: var(--amber-soft); color: var(--amber); }
     .dot.go { background: var(--ok-soft); color: var(--ok); }
     .act { display: inline-flex; align-items: center; color: var(--primary); font-weight: 600; white-space: nowrap; }
+    a.act { text-decoration: none; } a.act:hover { text-decoration: underline; }
     .chart { position: relative; height: 172px; margin-left: 22px; border-bottom: 1px solid var(--line-strong); touch-action: pan-y; }
     .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
     .area { fill: var(--primary-soft); } .line { fill: none; stroke: var(--primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -132,6 +143,9 @@ import { YardMap } from '../ui/yard-map';
     .swipe { display: none; font-weight: 600; color: var(--text); }
     @media (max-width: 700px) { .swipe { display: inline; } }
     .bars { display: grid; gap: 11px; }
+    .meter { display: flex; gap: 3px; height: 10px; }
+    .meter i { flex: 0 0 0; min-width: 0; border-radius: 3px; background: var(--line-strong); }
+    .meter i.done { background: var(--ok); } .meter i.here { background: var(--primary); }
     .cols { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
     .bar { display: grid; grid-template-columns: minmax(128px, 1fr) minmax(0, 1.1fr) 30px; gap: 12px; align-items: center; font-size: 14px; }
     .track i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--primary); min-width: 3px; }
@@ -147,6 +161,8 @@ export class Dashboard {
   protected readonly open = computed(() => this.store.records().openVisits());
   protected readonly summary = computed(() => this.store.records().summary());
   protected readonly feed = computed(() => this.store.records().feed(6));
+  protected readonly plan = computed(() => this.store.records().planSummary(ukDay(this.store.clock())));
+  protected readonly overdue = computed(() => listed(this.plan().overdue.map((l) => `${l.reference} (${l.haulier}, due ${l.collect})`)));
   protected readonly turnaround = computed(() => this.store.records().turnaround().slice(0, 7));
   protected readonly today = computed(() => ukWeekday(this.store.clock()));
   protected readonly greeting = computed(() => {

@@ -1,11 +1,13 @@
 import { expect, Page, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
   errors.length = 0;
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.clock.install();
+  // A fixed afternoon, so the dummy plan's collection times are the same on every run.
+  await page.clock.install({ time: new Date('2026-12-27T13:40:00Z') });
   await page.goto('./');
   await page.getByLabel('Username').fill('Yusuf');
   await page.getByLabel('Password').fill('123');
@@ -47,7 +49,7 @@ test('opens with dummy records, a yard plan and who it is for', async ({ page })
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
   await tab(page, 'Traffic');
   await expect(page.getByText('46 entries')).toBeVisible();
-  await page.getByLabel('Search').fill('0045120');
+  await page.getByLabel('Search').fill('QI23 NWB');
   await expect(page.getByText('4 entries')).toBeVisible();
   await page.getByRole('button', { name: 'Today' }).click();
   await expect(page.getByText('1 entry')).toBeVisible();
@@ -143,6 +145,75 @@ test('an emergency stops entry until a named person gives the all clear', async 
   await expect(page.getByText(/No vehicles may enter/)).toHaveCount(0);
 });
 
+test('a job reference is checked against the daily plan, on its own and inside Book in', async ({ page }) => {
+  await tab(page, 'Daily plan');
+  const reference = page.getByLabel('Check a job reference');
+  await reference.fill('45121');
+  await expect(page.getByText("On today's plan. Due in 50 min.")).toBeVisible();
+  for (const drop of ['Wexley RDC', 'Stanmoor RDC', 'Hollin Green RDC']) await expect(page.getByRole('cell', { name: drop, exact: true })).toBeVisible();
+  await reference.fill('99999');
+  await expect(page.getByText('99999 is not on any uploaded plan.')).toBeVisible();
+  await reference.fill('0045114');
+  await expect(page.getByText('On the plan for Sat 26 Dec, not today.')).toBeVisible();
+
+  await reference.fill('4467');
+  await page.getByRole('link', { name: 'Book in this collection' }).click();
+  await page.getByRole('textbox', { name: 'Registration' }).fill('qi25 klt');
+  await page.getByLabel('I have looked at the vehicle').check();
+  await page.getByRole('radio', { name: 'Artic' }).check();
+  await page.getByLabel('Trailer number').fill('KL-31');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByLabel('Company')).toHaveValue('Kestrel Lane Logistics');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByLabel('Reference')).toHaveValue('4467');
+  const check = page.getByRole('status').filter({ hasText: 'plan' });
+  await expect(check).toContainText("On today's plan. Kestrel Lane Logistics, collect 15:00, 26 pallets, 2 drops: Kirkby Vale and Kirkby Vale North.");
+  await expect(check).toContainText('Do not send the lorry away. Call Dispatch first.');
+  await page.getByRole('button', { name: 'Use Kirkby Vale, Kirkby Vale North as the depot' }).click();
+  await expect(page.getByLabel('Depot')).toHaveValue('Kirkby Vale, Kirkby Vale North');
+  await page.getByLabel('Reference').fill('4466');
+  await expect(check).toContainText('Already used. QI21 KLG was booked in with this reference');
+  await page.getByLabel('Reference').fill('777');
+  await expect(check).toContainText("Not on today's plan.");
+});
+
+test('a plan is uploaded from Excel, from CSV and from pasted rows, and nothing is saved until Save', async ({ page }) => {
+  await tab(page, 'Daily plan');
+  await expect(page.getByText('12 planned')).toBeVisible();
+  await page.getByRole('button', { name: 'Upload a plan' }).click();
+
+  // Excel: real date and time cells, and merged cells where one lorry has two drops.
+  await page.getByLabel('Plan file').setInputFiles('e2e/fixtures/sample-depot-day-sheet.xlsx');
+  await expect(page.getByText('Depot day sheet read from sample-depot-day-sheet.xlsx. 2 loads and 3 delivery points found.')).toBeVisible();
+  await expect(page.getByRole('row', { name: /^4480 20:00 Sun 27 Dec Thornwick, Wexley 26$/ })).toBeVisible();
+  await expect(page.getByLabel('Which haulier is this plan from?')).toHaveValue('Kestrel Lane Logistics');
+  await expect(page.getByText('This replaces the plan for Kestrel Lane Logistics')).toBeVisible();
+  await expect(page.getByText('12 planned')).toBeVisible();
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText('9 planned')).toBeVisible();
+  await page.getByLabel('Check a job reference').fill('4480');
+  await expect(page.getByRole('cell', { name: 'Head Board', exact: true })).toBeVisible();
+
+  // CSV: the sample the page offers goes back in unchanged.
+  await page.getByRole('button', { name: 'Upload a plan' }).click();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Sample load sheet' }).click();
+  const sample = await file;
+  await page.getByLabel('Plan file').setInputFiles({ name: sample.suggestedFilename(), mimeType: 'text/csv', buffer: readFileSync(await sample.path()) });
+  await expect(page.getByText(/^Load sheet read from .+\. 7 loads and 10 delivery points found\.$/)).toBeVisible();
+
+  // Pasted rows: a row that cannot be read is reported and left out.
+  await page.getByRole('button', { name: 'Or paste rows copied from Excel' }).click();
+  await page.getByLabel('Pasted rows, headings included').fill('Load ID\tCollection Time\tDelivery Point\tPallets\n0045140\t18:00\tThornwick\t12\n0045140\t18:00\tWexley\t8\n\t20:00\tPenmarsh\t4');
+  await page.getByRole('button', { name: 'Read these rows' }).click();
+  await expect(page.getByText('1 load and 2 delivery points found.')).toBeVisible();
+  await expect(page.getByText('Row 4 (Penmarsh) has no Load ID, so it was left out.')).toBeVisible();
+  await page.getByLabel('Pasted rows, headings included').fill('Name\tAge\nA\t1');
+  await page.getByRole('button', { name: 'Read these rows' }).click();
+  await expect(page.getByRole('alert')).toContainText('No heading row was found.');
+  await expect(page.getByRole('alert')).toContainText('Nothing was saved.');
+});
+
 test('an officer cannot export or see the audit trail', async ({ page }) => {
   await tab(page, 'Traffic');
   const file = page.waitForEvent('download');
@@ -163,7 +234,7 @@ test('a blocked save says Not saved', async ({ page }) => {
 
 test('no page scrolls sideways on a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ['', 'book-in', 'book-out', 'traffic', 'rulebook', 'shift', 'emergency', 'audit', 'feedback']) {
+  for (const path of ['', 'book-in', 'book-out', 'plan', 'traffic', 'rulebook', 'shift', 'emergency', 'audit', 'feedback']) {
     await page.goto(`./#/${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
