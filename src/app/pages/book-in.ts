@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { missingItems } from '../../core/engine';
+import { driverWords } from '../../core/jobs';
 import { emptyDraft } from '../../core/gatehouse';
 import { Draft, PlanLoadView, Purpose, VehicleType, VisitView } from '../../core/types';
 import { Store } from '../store';
@@ -37,7 +38,8 @@ import { YardMap } from '../ui/yard-map';
               <label class="check"><input type="checkbox" name="checked" [ngModel]="checked()" (ngModelChange)="checked.set($event)" /><span>I have looked at the vehicle and this is its registration</span></label>
               @for (v of duplicates(); track v.id) {
                 <div class="note wait stack tight">
-                  <p><b>{{ v.registration }} already has an open visit</b>, {{ v.company }}, in at {{ v.arrivedAt | ukTime }}. If this is the same visit, <a [routerLink]="['/visit', v.id]">open it and add an entry</a>.</p>
+                  <p><b>{{ v.registration }} already has an open visit</b>, {{ v.company }}, in at {{ v.arrivedAt | ukTime }}. A second job goes on the same visit, so one sign out closes both.</p>
+                  <div class="row"><a class="btn dark" [routerLink]="['/visit', v.id]" [queryParams]="{ add: 1 }">Add a job to that visit</a><a class="btn" [routerLink]="['/visit', v.id]">Open that visit</a></div>
                   <label class="field"><span>If it is a separate visit, say why</span><input name="dup" [ngModel]="duplicateReason()" (ngModelChange)="duplicateReason.set($event)" autocomplete="off" /></label>
                 </div>
               }
@@ -82,7 +84,7 @@ import { YardMap } from '../ui/yard-map';
                   }
                 </div></fieldset>
               }
-              @if (purposes().length === 2) { <p class="note">This makes two entries on one visit. The vehicle unloads first, then reports for the collection.</p> }
+              @if (purposes().length === 2) { <p class="note"><b>Deliver first, then collect.</b> The driver gets the delivery bay now and the collection bay once empty. It makes two entries with a gate pass each, and one sign out closes both.</p> }
               <div class="actionbar row"><button class="btn primary lg">Next<app-icon name="arrow-right" /></button><button type="button" class="btn lg" (click)="go(1)">Back</button></div>
             </form>
           }
@@ -114,7 +116,7 @@ import { YardMap } from '../ui/yard-map';
             <div class="row"><span class="plate lg">{{ registration().trim().toUpperCase() }}</span><span class="strong">{{ company() }}</span><span class="badge">{{ vehicle()! | words }}</span></div>
             @for (d of drafts(); track d.purpose; let i = $index) {
               <div class="stack">
-                <h2 class="load"><app-icon [name]="store.goodsIcon(d.goods)" />{{ d.purpose | words }} {{ store.goods(d.goods).toLowerCase() }}</h2>
+                <h2 class="load"><app-icon [name]="store.goodsIcon(d.goods)" />{{ d.purpose | words }} {{ store.load(d.goods) }}</h2>
                 <dl class="facts">
                   <div><dt>Trailer</dt><dd>{{ drafts()[0].trailer || 'Not confirmed' }}</dd></div>
                   <div><dt>Reference</dt><dd>{{ d.reference || 'Not confirmed' }}</dd></div>
@@ -124,6 +126,7 @@ import { YardMap } from '../ui/yard-map';
                 @if (missing()[i].length) { <p class="note wait"><b>This entry will be saved as awaiting confirmation.</b> {{ missing()[i].join(' ') }}</p> }
               </div>
             }
+            @if (words(); as w) { <div class="say"><span class="who"><app-icon name="megaphone" [size]="15" />Say to the driver</span><p>“{{ w }}”</p></div> }
             @if (restriction(); as n) {
               @if (authorisedBy().trim()) { <p class="note ok"><b>Entry authorised by {{ authorisedBy().trim() }}.</b> This is recorded with the arrival.</p> }
               @else { <p class="note stop"><b>Not authorised yet.</b> {{ n.registration }} stays at the gate until {{ n.authorisers }} authorises it.</p> }
@@ -237,6 +240,12 @@ export class BookIn {
         this.store.core.evaluate({ company: this.company(), vehicle: this.vehicle()!, purpose: d.purpose, goods: d.goods, trailer: this.drafts()[0].trailer.trim() }),
         d, i > 0)),
   );
+  /** With two jobs, the driver hears about the first one only. */
+  protected readonly words = computed(() => {
+    if (this.drafts().length < 2 || !this.drafts()[0].reportingPoint) return '';
+    const [now, next] = this.drafts().map((d) => ({ purpose: d.purpose, load: this.store.goods(d.goods), place: d.reportingPoint }));
+    return driverWords(now, next);
+  });
   protected readonly complete = computed(() => this.missing().every((m) => !m.length));
 
   protected go(step: number) {

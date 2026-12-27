@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { stageOf } from '../../core/jobs';
 import { listed, ukDay, ukTime, ukWeekday } from '../../core/text';
 import { VisitView } from '../../core/types';
 import { Store } from '../store';
@@ -154,10 +155,19 @@ export class Home {
     const rest = core.openVisits().slice().reverse().flatMap((visit): Job[] => {
       const open = ['/visit', visit.id];
       if (visit.status === 'AT_GATE' && core.restriction(visit.registration) && !visit.authorisedBy) return [{ visit, tone: 'wait', text: 'Not authorised to enter. Keep it at the gate.', button: 'Get a decision', link: open }];
-      const stuck = visit.activities.find((a) => a.status === 'AWAITING');
-      if (stuck) return [{ visit, tone: 'wait', text: stuck.reportingPoint ? (stuck.missing[0] ?? 'Details not confirmed.') : `No bay yet. ${stuck.purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.goods(stuck.goods).toLowerCase()}.`, button: stuck.reportingPoint ? 'Finish details' : 'Get a bay', link: open }];
+      const { stage, now, next } = stageOf(visit);
+      const bay = (reg: string) => core.bayTaken(reg, visit.id)[0]?.visit.registration;
+      if (visit.status === 'ON_SITE' && visit.activities.length > 1) {
+        const last = visit.activities.find((a) => a.doneAt)?.reportingPoint;
+        if (stage === 'SEND' && bay(now!.reportingPoint)) return [{ visit, tone: 'wait', text: `${last ? `Empty at ${last}. ` : ''}${now!.reportingPoint} is still in use by ${bay(now!.reportingPoint)}.`, button: 'Choose a bay', link: ['/yard'], query: { visit: visit.id } }];
+        if (stage === 'SEND') return [{ visit, tone: 'wait', text: `${last ? `Empty at ${last}. ` : ''}Send it to ${now!.reportingPoint}.`, button: 'Send it on', link: open }];
+        if (stage === 'HOLD') return [{ visit, tone: 'wait', text: `${last ? `Empty at ${last}. ` : ''}Its next job has no bay yet.`, button: 'Get a bay', link: open }];
+        if (next) return [{ visit, tone: next.status === 'BOOKED' ? '' : 'wait', text: `Unloading at ${now!.reportingPoint}. ${next.reportingPoint ? `Then to ${next.reportingPoint} to collect` : 'Its collection has no bay yet'}.`, button: 'Is it empty?', link: open }];
+      }
+      const stuck = now?.status === 'AWAITING' ? now : undefined;
+      if (stuck) return [{ visit, tone: 'wait', text: stuck.reportingPoint ? (stuck.missing[0] ?? 'Details not confirmed.') : `No bay yet. ${stuck.purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.load(stuck.goods)}.`, button: stuck.reportingPoint ? 'Finish details' : 'Get a bay', link: open }];
       if (visit.status === 'AT_GATE' && closed) return [{ visit, tone: '', text: 'Hold it here. No vehicle may enter during the emergency.', button: 'Open', link: open }];
-      if (visit.status === 'AT_GATE') return [{ visit, tone: 'go', text: `Ready to go in, to ${visit.activities[0].reportingPoint}.`, button: 'Confirm entry' }];
+      if (visit.status === 'AT_GATE') return [{ visit, tone: 'go', text: `Ready to go in, to ${now!.reportingPoint}${next ? ' to unload first' : ''}.`, button: 'Confirm entry' }];
       if (core.isLongStay(visit)) return [{ visit, tone: '', text: `Here for ${core.elapsed(visit)}. Has it left?`, button: 'Sign out', link: ['/book-out'], query: { visit: visit.id } }];
       return [];
     });
@@ -167,7 +177,7 @@ export class Home {
 
   protected letIn(v: VisitView) {
     const r = this.store.run((c) => c.confirmEntry(v.id, v.rowVersion));
-    this.store.say(r.ok ? `${v.registration} is in, going to ${v.activities[0].reportingPoint}` : r.error);
+    this.store.say(r.ok ? `${v.registration} is in, going to ${stageOf(v).now!.reportingPoint}` : r.error);
   }
   protected arrive(o: Offer) {
     this.router.navigate(['/book-in'], { queryParams: o.load ? { company: o.load.haulier, reference: o.load.reference } : { seen: o.id } });

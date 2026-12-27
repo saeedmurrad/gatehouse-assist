@@ -16,19 +16,19 @@ import { YardMap } from '../ui/yard-map';
         } @else {
           <div class="split">
             <article class="pass">
-              <header><b>Gate pass</b><span>Demo only. Not a valid pass.</span></header>
-              <div class="top"><span class="plate lg">{{ d.visit.registration }}</span><div><p class="k">Report to</p><p class="dest">{{ d.activity.reportingPoint }}</p></div></div>
+              <header><b>Gate pass{{ d.of > 1 ? ' ' + d.activity.sequence + ' of ' + d.of : '' }}</b><span>Demo only. Not a valid pass.</span></header>
+              <div class="top"><span class="plate lg">{{ d.visit.registration }}</span><div><p class="k">{{ d.of > 1 ? (d.activity.purpose === 'DELIVERING' ? 'Go here first, to unload' : 'Go here only once you are empty') : 'Report to' }}</p><p class="dest">{{ d.activity.reportingPoint }}</p></div></div>
               <app-yard-map [paper]="true" [still]="true" [route]="d.activity.reportingPoint" />
               <dl class="facts">
                 <div><dt>Haulier</dt><dd>{{ d.visit.company }}</dd></div>
-                <div><dt>Purpose</dt><dd>{{ d.activity.purpose | words }} {{ store.goods(d.activity.goods).toLowerCase() }}</dd></div>
+                <div><dt>Purpose</dt><dd>{{ d.activity.purpose | words }} {{ store.load(d.activity.goods) }}</dd></div>
                 <div><dt>Reference</dt><dd>{{ d.activity.reference }}</dd></div>
                 <div><dt>Depot</dt><dd>{{ d.activity.depot }}</dd></div>
                 <div><dt>Trailer</dt><dd>{{ d.visit.trailer }}</dd></div>
                 <div><dt>Arrived</dt><dd>{{ d.visit.arrivedAt | ukDate }}, {{ d.visit.arrivedAt | ukTime }}</dd></div>
                 <div><dt>Record</dt><dd>{{ d.activity.id }}</dd></div>
               </dl>
-              <footer>Follow the dotted route. Keep to walking pace on site. Hand this pass back at the gate when you leave.</footer>
+              <footer>Follow the dotted route. Keep to walking pace on site. {{ d.of > 1 ? 'You have ' + d.of + ' passes, one for each job. Hand them all back at the gate when you leave.' : 'Hand this pass back at the gate when you leave.' }}</footer>
             </article>
             <div class="panel stack no-print">
               @if (!asked()) {
@@ -68,7 +68,7 @@ export class PassPage {
     const core = this.store.records();
     const activity = core.activity(this.id());
     const visit = activity && core.visit(activity.visitId);
-    return visit && { activity, visit };
+    return visit && { activity, visit, of: visit.activities.length };
   });
   protected print() {
     print();

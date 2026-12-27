@@ -13,8 +13,9 @@ The example site is called Flower Company. Every haulier, customer, vehicle, per
 - Lets any vehicle that is still here be edited, with the reason kept in the audit. Once it is signed out the record is locked.
 - Never guesses a bay. Where a person has to name it, the officer calls, and the app records who answered.
 - Times radio calls. A fallback route is offered only after three calls go unanswered.
-- Makes two entries when a vehicle delivers and collects, with unloading first.
-- Books vehicles out only once each entry is dealt with. A missing stamp needs a recorded decision.
+- Handles a lorry that delivers and collects as one visit with two entries, in order: the delivery bay first, then marked empty, then sent to the collection bay. It cannot be sent to collect before it is empty, or to a bay that is still in use.
+- Books a vehicle out once, whatever it came to do, and only when each entry is dealt with. It says how many gate passes to take back and which. A missing stamp or a missing pass needs a recorded decision.
+- Finds a vehicle at sign out even if its plate was typed wrongly at sign in, and records a different trailer going out.
 - Has an emergency mode that stops entry, lets vehicles leave and keeps a factual log. Entry reopens only when a named person gives the all clear.
 - Takes each haulier's daily collection plan from an Excel or CSV file, or pasted rows, in two layouts: a load sheet with a Load ID column and a depot day sheet with a Reference column.
 - Checks a job reference against the plan, on its own screen and inside Sign in. It shows the whole load when one reference covers several drops, and says when a lorry is early, on another day's plan or not on the plan.

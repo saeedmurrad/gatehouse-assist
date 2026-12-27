@@ -38,9 +38,14 @@ export function seed(content: SiteContent, storage: Storage, at: Date): void {
       setClock(d.minutesAgo - 3);
       v = app.confirmEntry(v.id, v.rowVersion);
     }
+    if (d.emptiedMinutesAgo !== undefined) {
+      setClock(d.emptiedMinutesAgo);
+      v = app.finishJob(v.activities[0].id, v.rowVersion);
+      v = app.sendToJob(v.activities[1].id, v.rowVersion);
+    }
     if (d.departedMinutesAgo !== undefined) {
       setClock(d.departedMinutesAgo);
-      app.checkout(v.id, v.rowVersion, true, v.activities.map((a) => ({ activityId: a.id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' })));
+      app.checkout(v.id, v.rowVersion, true, v.activities.map((a) => ({ activityId: a.id, outcome: 'COMPLETED', stamp: 'SEEN', pass: 'RETURNED', reason: '' })));
     }
   });
   // The notices were pinned up by a supervisor the afternoon before.

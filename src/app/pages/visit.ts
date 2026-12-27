@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { jobsInOrder, stageOf } from '../../core/jobs';
 import { emptyDraft, Gatehouse, VehicleDetails } from '../../core/gatehouse';
 import { Activity, Draft, VehicleType } from '../../core/types';
 import { Store } from '../store';
@@ -10,10 +11,11 @@ import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
 import { Instructions } from '../ui/instructions';
 import { PlanCheck } from '../ui/plan-check';
+import { TwoJobs } from '../ui/two-jobs';
 import { YardMap } from '../ui/yard-map';
 
 @Component({
-  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, Instructions, PlanCheck, YardMap, FORMAT],
+  imports: [FormsModule, RouterLink, EntryEditor, CallTracker, Icon, Instructions, PlanCheck, TwoJobs, YardMap, FORMAT],
   template: `
     @if (visit(); as v) {
       <div class="stack">
@@ -30,6 +32,7 @@ import { YardMap } from '../ui/yard-map';
         </header>
         @if (!isOpen()) { <p class="note locked"><app-icon name="lock" /><span><b>This record is locked.</b> {{ v.status === 'CANCELLED' ? 'The visit was cancelled' : 'The vehicle has been signed out' }}, so it can no longer be edited.</span></p> }
         @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
+        @if (v.status === 'AT_GATE' && sharing(); as reg) { <p class="note wait"><b>{{ reg }} is still in that bay.</b> Hold this one at the gate until it leaves, or <a routerLink="/yard" [queryParams]="{ visit: v.id }">choose another bay</a>.</p> }
         @if (panel() === 'vehicle') {
           <form class="panel stack editing" aria-labelledby="edit-title" (ngSubmit)="saveVehicle()">
             <div><h2 id="edit-title">Edit {{ v.registration }}</h2><p class="muted">You can change this until the vehicle is signed out. The old details stay in the audit.</p></div>
@@ -55,8 +58,9 @@ import { YardMap } from '../ui/yard-map';
           </form>
         }
         @if (v.status === 'AT_GATE' && blocked()) { <p class="note stop"><b>Entry is stopped.</b> An emergency is open, so no vehicle may go in.</p> }
-        @else if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first entry still needs confirming.</p> }
+        @else if (v.status === 'AT_GATE' && !canEnter()) { <p class="note wait"><b>Keep the vehicle at the gate.</b> Its first job still needs confirming.</p> }
 
+        @if (isOpen() && v.activities.length > 1) { <app-two-jobs [visit]="v" (failed)="error.set($event)" (complete)="edit($event)" /> }
         @if (about().length) { <section class="panel"><div class="phead"><h2>Instructions about this vehicle</h2></div><app-instructions [items]="about()" /></section> }
         <div class="split even">
           <div class="panel stack">
@@ -69,16 +73,17 @@ import { YardMap } from '../ui/yard-map';
               <div><dt>Status</dt><dd><span [class]="v.status | tone">{{ v.status | words }}</span></dd></div>
               <div><dt>Time here</dt><dd>{{ store.records().elapsed(v) || 'None' }}</dd></div>
               <div><dt>Signed in by</dt><dd>{{ v.createdBy }}</dd></div>
+              @if (v.trailerOut && v.trailerOut !== v.trailer) { <div><dt>Left with trailer</dt><dd>{{ v.trailerOut }}</dd></div> }
               @if (v.authorisedBy) { <div><dt>Entry authorised by</dt><dd>{{ v.authorisedBy }}</dd></div> }
             </dl>
           </div>
           @if (isOpen()) { <div class="mapwrap fit"><app-yard-map [visits]="openVisits()" [focus]="v.id" [still]="true" [plain]="true" /></div> }
         </div>
 
-        @for (a of v.activities; track a.id) {
-          <section class="panel stack">
+        @for (a of entries(); track a.id) {
+          <section class="panel stack job" [id]="a.id">
             <div class="row between">
-              <h2 class="load"><app-icon [name]="store.goodsIcon(a.goods)" />{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</h2>
+              <h2 class="load"><app-icon [name]="store.goodsIcon(a.goods)" />{{ a.purpose | words }} {{ store.load(a.goods) }}</h2>
               <span [class]="a.status | tone">{{ a.status | words }}</span>
             </div>
             @if (editing() !== a.id) {
@@ -88,6 +93,7 @@ import { YardMap } from '../ui/yard-map';
                 <div><dt>Send to</dt><dd>{{ a.reportingPoint || 'Not confirmed' }}</dd></div>
                 @if (a.adviceFrom) { <div><dt>Advice from</dt><dd>{{ a.adviceFrom }}{{ a.adviceNote ? ': ' + a.adviceNote : '' }}</dd></div> }
                 @if (a.overrideReason) { <div><dt>Reason for change</dt><dd>{{ a.overrideReason }}</dd></div> }
+                @if (a.passBack) { <div><dt>Gate pass</dt><dd>{{ a.passBack === 'RETURNED' ? 'Handed back' : 'Missing' }}</dd></div> }
                 @if (a.outcomeReason) { <div><dt>Closing note</dt><dd>{{ a.outcomeReason }}</dd></div> }
                 <div><dt>Rule used</dt><dd>{{ a.ruleId ? a.snapshot.evaluation.title : 'Manual check' }}</dd></div>
               </dl>
@@ -112,20 +118,21 @@ import { YardMap } from '../ui/yard-map';
         }
 
         @if (editing() === 'new') {
-          <section class="stack"><h2>New entry</h2>
+          <section class="stack" id="new-job"><div><h2>Another job for {{ v.registration }}</h2><p class="muted">Same visit, its own entry and its own gate pass. A delivery always goes before a collection.</p></div>
             <app-entry-editor [company]="v.company" [vehicle]="v.vehicle" [sharedTrailer]="v.trailer" [showLoad]="true" [visitId]="v.id" [(draft)]="draft" />
-            <div class="row"><button type="button" class="btn primary" (click)="saveNew()">Add entry</button><button type="button" class="btn" (click)="close()">Cancel</button></div>
+            <div class="row"><button type="button" class="btn primary" (click)="saveNew()">Add this job</button><button type="button" class="btn" (click)="close()">Cancel</button></div>
           </section>
         }
         @if (panel() === 'cancel') {
           <section class="panel stack">
             <h2>Cancel this visit</h2>
+            @if (passes()) { <p class="note"><b>Take back {{ passes() === 1 ? 'the gate pass' : 'all ' + passes() + ' gate passes' }} first</b>, if the driver has been given {{ passes() === 1 ? 'it' : 'them' }}.</p> }
             <label class="field"><span>Reason</span><input [ngModel]="reason()" (ngModelChange)="reason.set($event)" autocomplete="off" /></label>
             <div class="row"><button type="button" class="btn danger" (click)="cancel()">Cancel visit</button><button type="button" class="btn" (click)="close()">Keep visit</button></div>
           </section>
         }
         @if (isOpen() && !editing() && !panel()) {
-          <div class="row"><button type="button" class="btn" (click)="startNew()"><app-icon name="plus" [size]="16" />Add an entry</button></div>
+          <div class="row"><button type="button" class="btn" (click)="startNew()"><app-icon name="plus" [size]="16" />{{ v.activities.length > 1 ? 'Add another job' : v.activities[0].purpose === 'DELIVERING' ? 'It is collecting too' : 'It is delivering too' }}</button></div>
         }
 
         <section class="panel"><div class="phead"><h2>What happened</h2></div>
@@ -135,6 +142,7 @@ import { YardMap } from '../ui/yard-map';
     } @else { <div class="stack"><h1>Visit not found</h1><p>It may have been cleared when the dummy data was restored. <a routerLink="/">Go to Home</a>.</p></div> }
   `,
   styles: `
+    .job, #new-job { scroll-margin-top: 90px; }
     .locked { display: flex; gap: 12px; align-items: center; } .editing { border-color: var(--primary); } input.reg.small { min-height: 44px; font-size: 21px; }
     .journey { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); }
     .journey li { border-top: 4px solid var(--line-strong); padding-top: 10px; display: grid; position: relative; }
@@ -148,12 +156,21 @@ export class VisitPage {
   readonly id = input.required<string>();
   /** From the address: start with the vehicle's details open for editing. */
   readonly editNow = input<string>(undefined, { alias: 'edit' });
+  /** From the address: start with a new job for this vehicle. */
+  readonly addNow = input<string>(undefined, { alias: 'add' });
   protected readonly store = inject(Store);
   protected readonly visit = computed(() => this.store.records().visit(this.id()));
+  /** While it is here, in the order the jobs are done. */
+  protected readonly entries = computed(() => (this.isOpen() ? jobsInOrder(this.visit()!) : (this.visit()?.activities ?? [])));
   protected readonly about = computed(() => this.store.records().openInstructions().filter((i) => i.visitId === this.id()));
   protected readonly history = computed(() => this.store.records().history(this.id()));
   protected readonly isOpen = computed(() => ['AT_GATE', 'ON_SITE'].includes(this.visit()?.status ?? ''));
-  protected readonly canEnter = computed(() => this.visit()?.activities[0]?.status === 'BOOKED');
+  protected readonly canEnter = computed(() => !!this.visit() && stageOf(this.visit()!).now?.status === 'BOOKED');
+  /** The vehicle that is already in the bay this one has been given. */
+  protected readonly sharing = computed(() => {
+    const now = this.visit() && stageOf(this.visit()!).now;
+    return now ? this.store.records().bayTaken(now.reportingPoint, this.id()).find((u) => u.state === 'IN_USE')?.visit.registration : undefined;
+  });
   protected readonly blocked = computed(() => !!this.store.records().activeIncident());
   protected readonly restriction = computed(() => this.store.records().restriction(this.visit()?.registration ?? ''));
   /** True while a notice says this vehicle needs authorisation and nobody is recorded as giving it. */
@@ -169,7 +186,8 @@ export class VisitPage {
   protected readonly reason = signal('');
   protected readonly details = signal<VehicleDetails>({ registration: '', company: '', vehicle: 'ARTIC', trailer: '' });
   protected readonly types: VehicleType[] = ['VAN', 'RIGID', 'ARTIC', 'OTHER'];
-  protected readonly whys = ['Typed wrong', 'Driver corrected it', 'Trailer swapped'];
+  protected readonly whys = ['Typed wrong', 'Read wrong', 'Driver corrected it'];
+  protected readonly passes = computed(() => (this.visit() ? this.store.records().passesDue(this.visit()!).length : 0));
   protected readonly error = signal('');
   private requestId = '';
 
@@ -177,6 +195,7 @@ export class VisitPage {
     // Opened from an Edit button elsewhere.
     effect(() => {
       if (this.editNow() && untracked(this.isOpen)) untracked(() => this.editVehicle());
+      if (this.addNow() && untracked(this.isOpen)) untracked(() => this.startNew());
     });
   }
 
@@ -204,18 +223,21 @@ export class VisitPage {
     const { purpose, goods, trailer, reference, depot, reportingPoint, adviceFrom, adviceNote, overrideReason, acks } = a;
     this.draft.set({ purpose, goods, trailer, reference, depot, reportingPoint, adviceFrom, adviceNote, overrideReason, acks });
     this.editing.set(a.id);
+    setTimeout(() => document.getElementById(a.id)?.scrollIntoView({ block: 'start' }));
   }
   protected startNew() {
     this.close();
     this.requestId = crypto.randomUUID();
-    this.draft.set(emptyDraft('COLLECTING', 'STANDARD'));
+    // A second job is nearly always the other kind.
+    this.draft.set(emptyDraft(this.visit()!.activities.at(-1)!.purpose === 'COLLECTING' ? 'DELIVERING' : 'COLLECTING', 'STANDARD'));
     this.editing.set('new');
+    setTimeout(() => document.getElementById('new-job')?.scrollIntoView({ block: 'start' }));
   }
   protected saveEdit(a: Activity) {
     this.act((c) => c.updateActivity(a.id, this.visit()!.rowVersion, this.draft(), this.reason()), 'Details saved');
   }
   protected saveNew() {
-    this.act((c) => c.addActivity(this.id(), this.visit()!.rowVersion, this.draft(), this.requestId), 'Entry added');
+    this.act((c) => c.addActivity(this.id(), this.visit()!.rowVersion, this.draft(), this.requestId), 'Job added. Give the driver a second gate pass');
   }
   protected editVehicle() {
     this.close();

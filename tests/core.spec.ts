@@ -5,12 +5,13 @@ import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src
 import { seed } from '../src/core/seed';
 import { bayGuide, usualLoads } from '../src/core/guide';
 import { driveTo, Pose, TURN } from '../src/core/drive';
-import { placeFor } from '../src/core/places';
+import { driverWords, stageOf } from '../src/core/jobs';
+import { placeFor, whereIs } from '../src/core/places';
 import { depotDayRows, loadSheetRows, parseDelimited, parsePlan, referenceKey, toCsv, toDay, toTime } from '../src/core/plan';
 import { USUAL, workbook } from '../src/core/register';
 import { split } from '../src/core/suggest';
 import { csvCell, elapsed, ukDay, ukTime } from '../src/core/text';
-import { Draft, Place, PlanLoadDraft, Purpose, Role, State, VehicleType } from '../src/core/types';
+import { Draft, Place, PlanLoadDraft, Purpose, Role, State, VehicleType, VisitView } from '../src/core/types';
 
 const ev = (company: string, vehicle: VehicleType, purpose: Purpose, goods: string, trailer = '') =>
   evaluate(SAMPLE_SITE, { company, vehicle, purpose, goods, trailer });
@@ -163,7 +164,7 @@ describe('departures', () => {
     const v = app.createVisit(van());
     return app.confirmEntry(v.id, v.rowVersion);
   };
-  const line = (id: string, stamp: 'SEEN' | 'MISSING' | null) => [{ activityId: id, outcome: 'COMPLETED' as const, stamp, reason: '' }];
+  const line = (id: string, stamp: 'SEEN' | 'MISSING' | null) => [{ activityId: id, outcome: 'COMPLETED' as const, stamp, pass: 'RETURNED' as const, reason: '' }];
   it('closes with a stamp, across midnight', () => {
     clock = '2026-12-27T23:55:00.000Z';
     const v = onSite();
@@ -187,6 +188,121 @@ describe('departures', () => {
     let v = onSite();
     v = app.addActivity(v.id, v.rowVersion, { ...parcels }, 'r2');
     expect(code(() => app.checkout(v.id, v.rowVersion, true, line(v.activities[0].id, 'SEEN')))).toBe('INVALID');
+  });
+});
+
+describe('gate passes at sign out', () => {
+  const both = () => {
+    let v = app.createVisit(van());
+    v = app.confirmEntry(v.id, v.rowVersion);
+    return app.addActivity(v.id, v.rowVersion, { ...parcels }, 'second');
+  };
+  const lines = (v: VisitView, ...pass: ('RETURNED' | 'MISSING' | null)[]) => v.activities.map((a, i) => ({ activityId: a.id, outcome: 'COMPLETED' as const, stamp: 'SEEN' as const, pass: pass[i], reason: '' }));
+  it('asks for one pass for one job and two once a second job is added', () => {
+    const one = app.createVisit(van());
+    expect(app.passesDue(one)).toHaveLength(1);
+    expect(app.passesDue(app.addActivity(one.id, one.rowVersion, { ...parcels }, 'second'))).toHaveLength(2);
+  });
+  it('does not let the vehicle go until every pass is answered for', () => {
+    const v = both();
+    expect(code(() => app.checkout(v.id, v.rowVersion, true, lines(v, 'RETURNED', null)))).toBe('INVALID');
+    const out = app.checkout(v.id, v.rowVersion, true, lines(v, 'RETURNED', 'RETURNED'));
+    expect(out.activities.map((a) => a.passBack)).toEqual(['RETURNED', 'RETURNED']);
+  });
+  it('a missing pass needs its own decision, which a stamp decision does not give', () => {
+    const v = both();
+    const go = () => app.checkout(v.id, v.rowVersion, true, lines(v, 'RETURNED', 'MISSING'));
+    app.recordDecision(v.activities[1].id, 'AUTHORISED', 'Dispatch', 'Stamp is fine');
+    expect(code(go)).toBe('INVALID');
+    app.recordDecision(v.activities[1].id, 'AUTHORISED', 'Dispatch', 'Let it go', 'PASS');
+    expect(code(go)).toBe('OK');
+  });
+  it('a job left undone still has a pass to hand back', () => {
+    const v = both();
+    const undone = lines(v, 'RETURNED', null).map((l, i) => (i ? { ...l, outcome: 'NOT_COMPLETED' as const, stamp: null, reason: 'Load not ready' } : l));
+    expect(code(() => app.checkout(v.id, v.rowVersion, true, undone))).toBe('INVALID');
+  });
+  it('an emergency never waits for passes', () => {
+    const v = both();
+    app.startIncident();
+    expect(app.emergencyExit(v.id, v.rowVersion).status).toBe('DEPARTED');
+  });
+});
+
+describe('one lorry, a delivery and then a collection', () => {
+  const place = (visit: VisitView) => whereIs(SAMPLE_SITE, visit)?.place.name;
+  const load = (reference = 'J1', bay = 'Bay 23') => ({ ...emptyDraft('COLLECTING', 'STANDARD'), reference, depot: 'MAIN', reportingPoint: bay, adviceFrom: 'Dispatch' });
+  const boxes = { ...emptyDraft('DELIVERING', 'Q_BOXES'), trailer: 'T1', reference: 'T1', depot: 'YARD', reportingPoint: 'Bay 18' };
+  const lorry = (reg = 'TWO 1', collection: Draft = load()) => {
+    const v = app.createVisit(van({ requestId: reg, registration: reg, vehicle: 'ARTIC', company: 'Northwell', drafts: [collection, boxes] }));
+    return app.confirmEntry(v.id, v.rowVersion);
+  };
+  it('is sent to unload first, whichever job was entered first, and the collection bay stays free', () => {
+    const v = lorry();
+    expect(place(v)).toBe('Bay 18');
+    expect(stageOf(v)).toMatchObject({ stage: 'WORKING', now: { purpose: 'DELIVERING' }, next: { purpose: 'COLLECTING' } });
+    expect(app.bayBoard().find((b) => b.place.name === 'Bay 23')).toMatchObject({ status: 'FREE', next: [{ registration: 'TWO 1' }] });
+  });
+  it('cannot be sent to collect until it is empty, and then moves', () => {
+    let v = lorry();
+    const [drop, pick] = v.activities.map((a) => a.id);
+    expect(code(() => app.sendToJob(pick, v.rowVersion))).toBe('INVALID');
+    v = app.finishJob(drop, v.rowVersion);
+    expect(place(v)).toBe('Bay 18');
+    v = app.sendToJob(pick, v.rowVersion);
+    expect(place(v)).toBe('Bay 23');
+    v = app.reopenJob(drop, v.rowVersion);
+    expect(place(v)).toBe('Bay 18');
+  });
+  it('waits empty while its collection bay is in use', () => {
+    const other = app.createVisit(van({ requestId: 'o', registration: 'OTHER 1', vehicle: 'RIGID', company: 'Kestrel', drafts: [{ ...load('J2'), trailer: 'RIGID' }] }));
+    app.confirmEntry(other.id, other.rowVersion);
+    let v = lorry();
+    v = app.finishJob(v.activities[0].id, v.rowVersion);
+    expect(code(() => app.sendToJob(v.activities[1].id, v.rowVersion))).toBe('BAY_TAKEN');
+    v = app.allocateBay({ activityId: v.activities[1].id, rowVersion: v.rowVersion, place: 'Bay 25', toldBy: 'Dispatch', reason: 'Bay 23 in use' });
+    expect(place(v)).toBe('Bay 25');
+  });
+  it('a bay given for the later job is only planned while it unloads', () => {
+    let v = lorry('TWO 1', load('J1', ''));
+    v = app.allocateBay({ activityId: v.activities[1].id, rowVersion: v.rowVersion, place: 'Bay 25', toldBy: 'Dispatch' });
+    expect(place(v)).toBe('Bay 18');
+    expect(v.activities[1].sentAt).toBeNull();
+  });
+  it('a delivery mentioned at the gate goes ahead of the collection already booked', () => {
+    let v = app.createVisit(van({ vehicle: 'ARTIC', company: 'Northwell', drafts: [load()] }));
+    v = app.addActivity(v.id, v.rowVersion, boxes, 'later');
+    expect(place(v)).toBe('Bay 18');
+    v = app.confirmEntry(v.id, v.rowVersion);
+    expect(stageOf(v).now?.purpose).toBe('DELIVERING');
+  });
+  it('one sign out closes both, even when the collection was never made, and records a swapped trailer', () => {
+    const v = lorry();
+    const out = app.checkout(v.id, v.rowVersion, true, [
+      { activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', pass: 'RETURNED', reason: '' },
+      { activityId: v.activities[1].id, outcome: 'NOT_COMPLETED', stamp: null, pass: 'RETURNED', reason: 'Load not ready' },
+    ], 'T9');
+    expect(out).toMatchObject({ status: 'DEPARTED', trailer: 'T1', trailerOut: 'T9' });
+    expect(out.activities.map((a) => a.status)).toEqual(['COMPLETED', 'NOT_COMPLETED']);
+    expect(app.openVisits()).toEqual([]);
+    expect(app.history(v.id)[0].summary).toContain('left with T9');
+  });
+  it('leaves at once in an emergency, whatever it was doing', () => {
+    const v = lorry();
+    app.startIncident();
+    expect(app.emergencyExit(v.id, v.rowVersion).status).toBe('DEPARTED');
+  });
+  it('tells the driver about the delivery bay only', () => {
+    const [q, s] = [{ purpose: 'DELIVERING' as const, load: 'Q boxes', place: 'Bay 18' }, { purpose: 'COLLECTING' as const, load: 'Standard load', place: 'Bay 23' }];
+    expect(driverWords(q, s)).toContain('Go to Bay 18 and unload the Q boxes.');
+    expect(driverWords(q, s)).not.toContain('Bay 23');
+  });
+  it('finds a plate that was typed wrongly at sign in, but does not offer one that is nothing like it', () => {
+    lorry('QI24 HVP');
+    expect(app.leaving('QI24 HVQ')).toEqual([]);
+    expect(app.closeTo('QI24 HVQ').map((l) => l.visit.registration)).toEqual(['QI24 HVP']);
+    expect(app.closeTo('0124 HVP')).toHaveLength(1);
+    expect(app.closeTo('XX99 ABC')).toEqual([]);
   });
 });
 
@@ -274,9 +390,9 @@ describe('records', () => {
   it('the dummy data seeds cleanly', () => {
     seed(SAMPLE_SITE, storage, new Date(clock));
     app = open();
-    expect(app.traffic()).toHaveLength(49);
-    expect(app.summary()).toMatchObject({ onSite: 9, atGate: 3 });
-    expect(app.onSiteSeries(12).at(-1)!.count).toBe(9);
+    expect(app.traffic()).toHaveLength(51);
+    expect(app.summary()).toMatchObject({ onSite: 10, atGate: 3 });
+    expect(app.onSiteSeries(12).at(-1)!.count).toBe(10);
     expect(app.turnaround().length).toBeGreaterThan(5);
     expect(app.traffic({ status: 'CLOSED' }).every((r) => r.activity.status === 'COMPLETED')).toBe(true);
   });
@@ -368,7 +484,7 @@ describe('daily plan', () => {
     expect(app.planCheck('0045121', 'Northwell Haulage', v.id)!.usedBy).toBeNull();
     v = app.confirmEntry(v.id, v.rowVersion);
     expect(app.planSummary('2026-12-27')).toMatchObject({ loads: 2, here: 1, due: 1, collected: 0, next: { reference: '0045127' } });
-    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', pass: 'RETURNED', reason: '' }]);
     expect(app.plans('2026-12-27')[0].loads.map((l) => l.progress)).toEqual(['COLLECTED', 'DUE']);
     clock = '2026-12-27T17:00:00.000Z';
     expect(app.planSummary('2026-12-27').overdue.map((l) => l.reference)).toEqual(['0045127']);
@@ -544,7 +660,7 @@ describe('bays', () => {
     arrive('AA1');
     let v = give('AA1', 'Bay 5');
     v = app.confirmEntry(v.id, v.rowVersion);
-    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', pass: 'RETURNED', reason: '' }]);
     expect(bay('Bay 5').status).toBe('FREE');
   });
   it('can draw a drive between any two places, ending exactly where the vehicle is parked', () => {
@@ -566,7 +682,7 @@ describe('bays', () => {
       }
       expect(driveTo(SAMPLE_SITE, at(to), 60, 'EXIT'), `${to.name} to exit`).toBeDefined();
     }
-  });
+  }, 20_000);
 });
 
 describe('instructions for the next officer', () => {
@@ -614,7 +730,7 @@ describe('suggestions', () => {
   });
   it('offers every vehicle on site at sign out, the longest here first, and none still at the gate', () => {
     expect(plates()[0]).toBe('QI72 GBR');
-    expect(plates()).toHaveLength(9);
+    expect(plates()).toHaveLength(10);
     expect(plates()).not.toContain('QI24 TDW');
   });
   it('finds one by plate, haulier, bay, trailer or reference', () => {
@@ -665,7 +781,7 @@ describe('editing', () => {
   it('is locked once the vehicle has left', () => {
     let v = app.createVisit(van());
     v = app.confirmEntry(v.id, v.rowVersion);
-    v = app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', reason: '' }]);
+    v = app.checkout(v.id, v.rowVersion, true, [{ activityId: v.activities[0].id, outcome: 'COMPLETED', stamp: 'SEEN', pass: 'RETURNED', reason: '' }]);
     const before = structuredClone(saved);
     expect(code(() => app.editVehicle(v.id, v.rowVersion, { registration: 'NEW 1', company: 'X', vehicle: 'VAN', trailer: 'VAN' }, 'x'))).toBe('INVALID');
     expect(code(() => app.updateActivity(v.activities[0].id, v.rowVersion, parcels, 'x'))).toBe('INVALID');

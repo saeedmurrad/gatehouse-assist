@@ -1,3 +1,4 @@
+import { loadInText } from '../core/jobs';
 import { Injectable, computed, signal } from '@angular/core';
 import { SAMPLE_SITE } from '../content/sample-site';
 import { Gatehouse, GatehouseError, Storage } from '../core/gatehouse';
@@ -14,7 +15,7 @@ const browserStorage: Storage = {
     try {
       const raw = localStorage.getItem(RECORDS);
       const state = raw ? (JSON.parse(raw) as State) : null;
-      return state?.schema === 8 ? state : null;
+      return state?.schema === 9 ? state : null;
     } catch {
       return null;
     }
@@ -126,6 +127,10 @@ export class Store {
     } catch {
       this.say('Copying is blocked in this browser. Select the text instead.');
     }
+  }
+  /** A load's name for the middle of a sentence. */
+  load(code: string) {
+    return loadInText(this.goods(code));
   }
   goods(code: string) {
     return this.site.goods.find((g) => g.code === code)?.label ?? code;

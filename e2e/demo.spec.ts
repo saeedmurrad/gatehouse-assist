@@ -70,7 +70,7 @@ test('opens with dummy records, a yard plan and who it is for', async ({ page })
   await page.getByRole('link', { name: 'Bay 18, in use by QI23 NWH' }).click();
   await expect(page.getByRole('heading', { name: 'QI23 NWH' })).toBeVisible();
   await tab(page, 'Register');
-  await expect(page.getByText('49 entries')).toBeVisible();
+  await expect(page.getByText('51 entries')).toBeVisible();
   await page.getByLabel('Search').fill('QI23 NWB');
   await expect(page.getByText('4 entries')).toBeVisible();
   await page.getByRole('button', { name: 'Today' }).click();
@@ -92,7 +92,8 @@ test('a van on a fixed route signs in, enters, gets a pass and leaves', async ({
   await page.getByRole('link', { name: 'Back to visit' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Sign out' }).click();
   await page.getByLabel('I have checked this registration').check();
-  await expect(page.getByLabel(/Collecting parcels/)).toBeChecked();
+  await expect(page.getByRole('heading', { name: 'Take back 1 gate pass' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Got it' }).check();
   await page.getByRole('radio', { name: 'No, missing' }).check();
   const leave = page.getByRole('button', { name: 'Confirm vehicle has left' });
   await expect(leave).toBeDisabled();
@@ -453,7 +454,7 @@ test('Home offers the vehicles on site before anything is typed, and narrows wit
   await expect(offers.nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('I have checked this registration')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('QI21 KLG');
+  await expect(page.getByRole('main')).toContainText('QI26 STC');
 });
 
 test('Sign in starts from a new plate, a load that is due, or a vehicle seen before', async ({ page }) => {
@@ -495,6 +496,7 @@ test('a vehicle that is still here can be edited, and is locked once it is signe
 
   await page.getByRole('main').getByRole('link', { name: 'Sign out' }).click();
   await page.getByLabel('I have checked this registration').check();
+  await page.getByRole('radio', { name: 'Got it' }).check();
   await page.getByRole('radio', { name: 'Yes, seen' }).check();
   await page.getByRole('button', { name: 'Confirm vehicle has left' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'has left' })).toContainText('Bay 14 is free again');
@@ -505,6 +507,43 @@ test('a vehicle that is still here can be edited, and is locked once it is signe
   await expect(page.getByRole('form')).toHaveCount(0);
   await tab(page, 'Register');
   await expect(page.getByRole('link', { name: 'Edit QI74 HVX' })).toHaveCount(0);
+});
+
+test('a lorry with two jobs unloads first, is sent on when empty, and one sign out takes back both passes', async ({ page }) => {
+  await page.getByRole('link', { name: 'Is it empty?' }).click();
+  await expect(page.getByRole('heading', { name: 'Unloading at Bay 18' })).toBeVisible();
+  await expect(page.getByText(/Go to Bay 18 and unload the Q boxes/)).toBeVisible();
+  await page.getByRole('button', { name: 'It is empty, send it to Bay 23' }).click();
+  await expect(page.getByRole('heading', { name: 'Collecting at Bay 23' })).toBeVisible();
+  await page.getByRole('link', { name: 'Sign out both jobs' }).click();
+
+  const passes = page.getByRole('region', { name: 'Take back 2 gate passes: delivery and collection' });
+  const leave = page.getByRole('button', { name: 'Confirm vehicle has left' });
+  await page.getByLabel('I have checked this registration').check();
+  for (const seen of await page.getByRole('radio', { name: 'Yes, seen' }).all()) await seen.check();
+  await passes.getByRole('radio', { name: 'Got it' }).first().check();
+  await expect(passes.getByText('1 of 2 back')).toBeVisible();
+  await expect(leave).toBeDisabled();
+  await passes.getByRole('radio', { name: 'Missing' }).last().check();
+  await expect(leave).toBeDisabled();
+  const decision = page.getByRole('group', { name: 'Missing collection pass' });
+  await decision.getByLabel('Who decided').fill('Dispatch');
+  await decision.getByLabel('What they said').fill('Let it go');
+  await decision.getByRole('button', { name: 'Record: may leave' }).click();
+  await leave.click();
+  await expect(page.getByText(/Both jobs signed out/)).toBeVisible();
+  await page.getByRole('link', { name: 'See the record' }).click();
+  await expect(page.getByText('Completed', { exact: true })).toHaveCount(2);
+  await expect(page.getByText(/1 of 2 gate passes back. Missing: collection/)).toBeVisible();
+});
+
+test('a job that was never started has to be answered for, and a mistyped plate is still found', async ({ page }) => {
+  await start(page, 'Sign out');
+  await page.getByRole('combobox', { name: 'Registration' }).fill('QI23 NVH');
+  await expect(page.getByText(/No exact match/)).toBeVisible();
+  await page.getByRole('option', { name: /QI23 NWH/ }).click();
+  await expect(page.getByText('Not shown as collected.')).toBeVisible();
+  await expect(page.getByText('Collection: Say whether it was done.')).toBeVisible();
 });
 
 test('Home confirms an entry in one press, but never for a vehicle that has no bay', async ({ page }) => {
@@ -578,7 +617,7 @@ test('a linked Excel file is written again after each change, and a day exports 
   await expect(page.getByText(/Last saved/)).toBeVisible();
   const first = await cells();
   expect(first[0]).toEqual(['Date', 'Haulier', 'Reference', 'Depot', 'Registration', 'Trailer number', 'Time in', 'Time out', 'Collecting or delivering']);
-  expect(first).toHaveLength(50);
+  expect(first).toHaveLength(52);
   expect(first[1][0]).toBeInstanceOf(Date);
 
   await tab(page, 'Live bays');
@@ -597,4 +636,18 @@ test('a linked Excel file is written again after each change, and a day exports 
   }
   await viewAs(page, 'OFFICER');
   await expect(page.getByRole('button', { name: 'PDF', exact: true })).toBeDisabled();
+});
+
+test.describe('without the offline copy', () => {
+  // The test can only fail a request that the page makes itself.
+  test.use({ serviceWorkers: 'block' });
+  test('a screen that fails to load is opened again by itself', async ({ page }) => {
+    let failed = 0;
+    // Only the first request for a new script fails, as it does when a newer version has replaced it.
+    await page.route(/chunk-.*\.js$/, (route) => (failed++ ? route.continue() : route.abort()));
+    await tab(page, 'Register');
+    await expect(page.getByRole('heading', { name: 'Register' })).toBeVisible();
+    expect(failed).toBeGreaterThan(1);
+    errors.length = 0;
+  });
 });

@@ -42,6 +42,29 @@ export function leaving(content: SiteContent, open: VisitView[], typed: string):
     .map((x) => x.l);
 }
 
+/** Plates on site that are nearly what was typed, for when one was read or typed wrongly at sign in. */
+export function closeTo(content: SiteContent, open: VisitView[], typed: string): Leaving[] {
+  const key = lookalike(typed);
+  if (key.length < 5) return [];
+  return leaving(content, open, '')
+    .map((l) => ({ l, off: distance(key, lookalike(l.visit.registration)) }))
+    .filter((x) => x.off <= 2)
+    .sort((a, b) => a.off - b.off)
+    .map((x) => x.l);
+}
+/** Letters and digits that are easily mistaken for each other on a plate count as the same. */
+const lookalike = (plate: string) => registrationKey(plate).replace(/[OQD]/g, '0').replace(/[IL]/g, '1').replace(/Z/g, '2').replace(/S/g, '5').replace(/B/g, '8');
+/** How many letters have to be added, dropped or changed to turn one plate into the other. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + Number(a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+
 /** Vehicles that have been before and are not here now, matched by plate or haulier, the latest first. */
 export function seenBefore(content: SiteContent, visits: Visit[], view: (v: Visit) => VisitView, typed: string): Seen[] {
   if (registrationKey(typed).length < 2) return [];

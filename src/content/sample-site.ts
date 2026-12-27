@@ -149,12 +149,16 @@ const live: DemoVisit[] = [
   { registration: 'QI71 LRK', vehicle: 'VAN', company: 'Larkspur Flowers', minutesAgo: 34, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'FLOWERS', acks: [0] }] },
   { registration: 'QI25 WRN', vehicle: 'RIGID', company: 'Wrenfield Nurseries', minutesAgo: 41, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'STANDARD', reference: 'WN-306', reportingPoint: 'Bay 41', adviceFrom: 'Goods In', overrideReason: 'Bay 42 in use', acks: [0] }] },
   { registration: 'QI23 NWH', vehicle: 'ARTIC', company: 'Northwell Haulage', minutesAgo: 47, entered: true, activities: [
-    { purpose: 'DELIVERING', goods: 'BUCKETS', trailer: 'NW-2207' },
-    { purpose: 'COLLECTING', goods: 'STANDARD', reference: '0045126', depot: 'MAIN' },
+    { purpose: 'DELIVERING', goods: 'Q_BOXES', trailer: 'NW-2207' },
+    { purpose: 'COLLECTING', goods: 'STANDARD', reference: '0045126', depot: 'MAIN', reportingPoint: 'Bay 23', adviceFrom: 'Dispatch' },
   ] },
   { registration: 'QI70 STB', vehicle: 'RIGID', company: 'Stonebeck Transport', minutesAgo: 53, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', reference: 'SB-611', depot: 'MAIN', reportingPoint: 'Bay 21', adviceFrom: 'Dispatch' }] },
   { registration: 'QI74 HVP', vehicle: 'RIGID', company: 'Harrow Vale Packaging', minutesAgo: 62, entered: true, activities: [{ purpose: 'DELIVERING', goods: 'PACKAGING_OTHER', reference: 'HV-0093' }] },
   { registration: 'QI21 KLG', vehicle: 'ARTIC', company: 'Kestrel Lane Logistics', minutesAgo: 71, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'STANDARD', trailer: 'KL-340', reference: '4466', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' }] },
+  { registration: 'QI26 STC', vehicle: 'ARTIC', company: 'Stonebeck Transport', minutesAgo: 86, entered: true, emptiedMinutesAgo: 38, activities: [
+    { purpose: 'DELIVERING', goods: 'STANDARD', trailer: 'SB-27', reportingPoint: 'Bay 40', adviceFrom: 'Goods In', overrideReason: 'Bay 42 in use', acks: [0] },
+    { purpose: 'COLLECTING', goods: 'STANDARD', reference: 'SB-609', depot: 'MAIN', reportingPoint: 'Bay 22', adviceFrom: 'Dispatch' },
+  ] },
   { registration: 'QI72 GBR', vehicle: 'RIGID', company: 'Greenbarrow Recycling', minutesAgo: 104, entered: true, activities: [{ purpose: 'COLLECTING', goods: 'WASTE' }] },
 ];
 
@@ -322,7 +326,7 @@ const tips: Tip[] = [
   { id: 'trailer', at: ['VEHICLE', 'DETAILS'], icon: 'truck', title: 'Get the trailer number', text: 'Ask "Can I have your trailer number, please?" On a delivery it is usually the reference too.' },
   { id: 'four', at: ['LOAD', 'VEHICLE'], icon: 'list-checks', title: 'Ask four things', text: 'Which company, what vehicle, collecting or delivering, and what the load is.' },
   { id: 'assume', at: ['LOAD'], icon: 'circle-help', title: 'The company does not tell you the load', text: 'The same haulier can bring pallets one day and collect the next. Always ask.' },
-  { id: 'both', at: ['LOAD'], icon: 'layers', title: 'Delivering and collecting?', text: 'Choose Both. It makes two entries, and the vehicle unloads first.' },
+  { id: 'both', at: ['LOAD'], icon: 'layers', title: 'Delivering and collecting?', text: 'Choose Both. Give the driver the delivery bay only, and send them on once they are empty.' },
   { id: 'job', at: ['DETAILS', 'LOAD'], icon: 'clipboard-list', title: 'No job number? Call first', text: 'Ask Dispatch and enter what they say. Never make a number up to get past the box.' },
   { id: 'depot', at: ['DETAILS'], icon: 'signpost', title: 'The depot is not the bay', text: 'The depot is the booking code. The reporting point is where the driver goes.' },
   { id: 'repeat', at: ['DETAILS', 'BAYS'], icon: 'megaphone', title: 'Say it, then check it', text: 'Tell the driver the bay and what to do there. Ask them to say it back before they pull away.' },
@@ -333,6 +337,7 @@ const tips: Tip[] = [
   { id: 'answer', at: ['RADIO'], icon: 'phone', title: 'No answer is not a yes', text: 'Wait, then call again. After three tries, use the fallback in the rulebook if there is one.' },
   { id: 'words', at: ['RADIO'], icon: 'message-square', title: 'Three phrases that always work', text: '"Received, thank you." "Stand by, please." "Say again, please."' },
   { id: 'stamp', at: ['SIGN_OUT'], icon: 'stamp', title: 'See the stamp before they go', text: '"Can I see your paperwork and collection stamp, please?" If it is missing, call Dispatch and record who decided.' },
+  { id: 'passes', at: ['SIGN_OUT'], icon: 'ticket', title: 'Two jobs, two passes', text: 'A lorry that delivered and then collected hands back a pass for each. Sign out tells you how many.' },
   { id: 'gone', at: ['SIGN_OUT'], icon: 'log-out', title: 'Sign out when it has gone', text: 'Not when the driver says they are nearly done. The site count is only right if this is.' },
   { id: 'gate', at: ['SIGN_OUT'], icon: 'check', title: 'Watch the gate close', text: 'Wait until it is fully shut before you turn to the next job.' },
   { id: 'time', at: ['EMERGENCY'], icon: 'clock', title: 'Write the start time first', text: 'If it is safe, note the time the alarm started before anything else.' },
@@ -402,6 +407,7 @@ export const SAMPLE_SITE: SiteContent = {
   unverifiedNames: ['FOXGLOVE BOUQUETS'],
   unverifiedNameNote: 'This name has been mentioned for flower collections but is not on the approved list. Check with Dispatch.',
   notices: {
+    passMissing: 'Gate pass missing: call Dispatch and record their decision before the vehicle leaves.',
     stampMissing: 'No stamp: call Dispatch and record their decision before the vehicle leaves.',
     exemptDepot: 'FLOWERS',
     exemption: 'No stamp on a flower collection: check the paperwork with Dispatch and record what they say.',
@@ -437,6 +443,7 @@ export const SAMPLE_SITE: SiteContent = {
     ] },
     { id: 'departures', title: 'Departures and stamps', lines: [
       'Search for the registration, check it against the vehicle, and tick each entry that is finished.',
+      'Take back one gate pass for each job. A lorry that delivered and then collected has two, and Sign out says so.',
       'Collections need a stamp. If it is missing, call Dispatch and record who decided and why.',
       'Waiting does not count as permission. Nothing is signed out on a timer.',
     ] },

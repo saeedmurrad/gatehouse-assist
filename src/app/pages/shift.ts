@@ -1,6 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { whereIs } from '../../core/places';
+import { VisitView } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
@@ -56,7 +58,7 @@ import { Tips } from '../ui/tips';
         <div class="stack">
           <section class="panel"><div class="phead"><h2>Vehicles you are passing on</h2><a class="btn quiet sm" routerLink="/yard">Live bays</a></div>
             <div class="passing">@for (v of open(); track v.id) {
-              <a [routerLink]="['/visit', v.id]"><span class="plate">{{ v.registration }}</span><span><b>{{ v.company }}</b><br /><span class="small" [class.late]="!!missing(v)" [class.muted]="!missing(v)">{{ missing(v) || (v.activities[0].reportingPoint + ', here ' + store.records().elapsed(v)) }}</span></span></a>
+              <a [routerLink]="['/visit', v.id]"><span class="plate">{{ v.registration }}</span><span><b>{{ v.company }}</b><br /><span class="small" [class.late]="!!missing(v)" [class.muted]="!missing(v)">{{ missing(v) || (where(v) + ', here ' + store.records().elapsed(v)) }}</span></span></a>
             } @empty { <p class="muted">No vehicles are here.</p> }</div></section>
           <app-tips at="SHIFT" />
           <section class="panel"><div class="phead"><h2>Earlier handovers</h2></div>
@@ -109,6 +111,7 @@ export class Shift {
   protected readonly drafts = computed(() => this.store.records().draftInstructions());
   protected readonly left = computed(() => this.store.site.handoverChecks.length - this.done().length);
   protected readonly past = computed(() => this.store.records().handovers());
+  protected where = (v: VisitView) => whereIs(this.store.site, v)?.activity.reportingPoint ?? v.activities[0].reportingPoint;
   protected missing = (v: { activities: { status: string; missing: string[] }[] }) => v.activities.find((a) => a.status === 'AWAITING')?.missing[0] ?? '';
 
   protected tick(check: string, on: boolean) {

@@ -68,6 +68,8 @@ export interface DemoVisit {
   company: string;
   minutesAgo: number;
   entered?: boolean;
+  /** When its delivery was finished and it was sent to its collection. */
+  emptiedMinutesAgo?: number;
   departedMinutesAgo?: number;
   activities: (Partial<Draft> & { purpose: Purpose; goods: string })[];
 }
@@ -116,6 +118,8 @@ export interface BayState {
   /** CLASH: more than one vehicle has been given a bay that takes one. */
   status: 'FREE' | 'ALLOCATED' | 'IN_USE' | 'CLASH';
   uses: BayUse[];
+  /** Vehicles that come here for their next job, once they are empty. */
+  next: VisitView[];
 }
 export interface CallPolicy {
   team: string;
@@ -153,7 +157,7 @@ export interface SiteContent {
   guide: GuideSection[];
   /** The notices the demo starts with. */
   dutyNotices: NoticeDraft[];
-  notices: { stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
+  notices: { stampMissing: string; passMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
   /** Short training tips, shown where the officer is working. */
   tips: Tip[];
   /** The handover the demo starts with. */
@@ -227,6 +231,8 @@ export interface Visit {
   vehicle: VehicleType;
   company: string;
   trailer: string;
+  /** The trailer it left with, which differs when one was dropped or swapped. Empty until an artic is signed out. */
+  trailerOut: string;
   arrivedAt: string;
   enteredAt: string | null;
   departedAt: string | null;
@@ -246,18 +252,25 @@ export interface Activity extends Draft {
   closedAt: string | null;
   outcomeReason: string;
   stamp: StampState | null;
-  /** When the reporting point was last given. With two entries, the later instruction says where the vehicle is. */
+  /** Whether the driver handed this entry's gate pass back on the way out. Null when it had none, or was let out in an emergency. */
+  passBack: PassBack | null;
+  /** When the vehicle was sent to this reporting point. Null while a later job waits for the first to be finished. */
   sentAt: string | null;
+  /** When the vehicle finished this job on site: emptied for a delivery, loaded for a collection. */
+  doneAt: string | null;
   ruleId: string | null;
   rulesVersion: string;
   /** What the officer entered and what the rules suggested at the time. Never rewritten by later rules. */
   snapshot: { input: EvaluationInput; evaluation: Evaluation; at: string };
 }
 export type StampState = 'SEEN' | 'MISSING';
+export type PassBack = 'RETURNED' | 'MISSING';
 export interface Decision {
   id: string;
   visitId: string;
   activityId: string;
+  /** What was missing when they decided. */
+  about: 'STAMP' | 'PASS';
   decision: 'AUTHORISED' | 'WAIT';
   authorisedBy: string;
   reason: string;
@@ -434,7 +447,7 @@ export interface BayGuideRow {
   note: string;
 }
 export interface State {
-  schema: 8;
+  schema: 9;
   seq: number;
   visits: Visit[];
   activities: Activity[];

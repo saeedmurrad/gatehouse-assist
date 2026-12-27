@@ -1,6 +1,8 @@
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Gatehouse } from '../../core/gatehouse';
+import { whereIs } from '../../core/places';
+import { VisitView } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
 import { Icon } from '../ui/icon';
@@ -51,7 +53,7 @@ import { Tips } from '../ui/tips';
             <section class="panel flush">
               <div class="phead" style="padding-bottom: 14px"><h2>Vehicles still on site</h2><span class="muted small">{{ onSite().length }}</span></div>
               <ul class="cars">@for (v of onSite(); track v.id) {
-                <li><span class="plate">{{ v.registration }}</span><span class="grow"><b>{{ v.company }}</b><br /><span class="muted small">{{ v.activities[0].reportingPoint || 'No bay confirmed' }}</span></span>
+                <li><span class="plate">{{ v.registration }}</span><span class="grow"><b>{{ v.company }}</b><br /><span class="muted small">{{ where(v) || 'No bay confirmed' }}</span></span>
                   <button type="button" class="btn sm" (click)="run(exit(v.id, v.rowVersion), v.registration + ' let out')">Let out now</button></li>
               } @empty { <li class="muted">No vehicles are on site.</li> }</ul>
             </section>
@@ -135,6 +137,7 @@ export class Emergency {
   protected readonly stop = (c: Gatehouse) => c.stopIncident();
   protected readonly clear = (c: Gatehouse) => c.clearIncident(this.by());
   protected note = (text: string) => (c: Gatehouse) => c.noteIncident(text);
+  protected where = (v: VisitView) => whereIs(this.store.site, v)?.activity.reportingPoint ?? v.activities[0].reportingPoint;
   protected exit = (id: string, version: number) => (c: Gatehouse) => c.emergencyExit(id, version);
   protected log = (i: Parameters<Gatehouse['incidentLog']>[0]) => this.store.records().incidentLog(i);
 

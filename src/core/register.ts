@@ -6,7 +6,7 @@ export const COLUMNS = [
   { id: 'date', head: 'Date', width: 12 }, { id: 'haulier', head: 'Haulier', width: 26 }, { id: 'reference', head: 'Reference', width: 16 }, { id: 'depot', head: 'Depot', width: 18 },
   { id: 'registration', head: 'Registration', width: 14 }, { id: 'trailer', head: 'Trailer number', width: 15 }, { id: 'in', head: 'Time in', width: 9 }, { id: 'out', head: 'Time out', width: 9 },
   { id: 'purpose', head: 'Collecting or delivering', width: 22 }, { id: 'load', head: 'Load', width: 18 }, { id: 'sent', head: 'Sent to', width: 26 }, { id: 'minutes', head: 'Minutes on site', width: 15 },
-  { id: 'status', head: 'Status', width: 20 }, { id: 'stamp', head: 'Stamp or paperwork', width: 18 }, { id: 'by', head: 'Signed in by', width: 16 },
+  { id: 'status', head: 'Status', width: 20 }, { id: 'stamp', head: 'Stamp or paperwork', width: 18 }, { id: 'pass', head: 'Gate pass back', width: 15 }, { id: 'trailerOut', head: 'Left with trailer', width: 17 }, { id: 'by', head: 'Signed in by', width: 16 },
 ] as const;
 export type ColumnId = (typeof COLUMNS)[number]['id'];
 export const USUAL: ColumnId[] = COLUMNS.slice(0, 9).map((c) => c.id);
@@ -43,6 +43,8 @@ export function table(content: SiteContent, rows: TrafficRow[], ids: ColumnId[],
       case 'minutes': return v.departedAt ? minutesBetween(v.arrivedAt, v.departedAt) : '';
       case 'status': return STATUS[a.status] ?? a.status;
       case 'stamp': return a.stamp ? (a.stamp === 'SEEN' ? 'Seen' : 'Missing') : '';
+      case 'pass': return a.passBack ? (a.passBack === 'RETURNED' ? 'Yes' : 'Missing') : '';
+      case 'trailerOut': return v.trailerOut;
       case 'by': return v.createdBy;
     }
   };

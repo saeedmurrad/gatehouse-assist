@@ -1,3 +1,4 @@
+import { isLive } from './jobs';
 import { Activity, BayUse, Place, SiteContent, VisitView } from './types';
 
 /** Matches typed text such as "bay 3, chilled store" to a place on the plan. The earliest, longest name wins. */
@@ -8,18 +9,16 @@ export function placeFor(content: SiteContent, text: string): Place | undefined 
     .sort((a, b) => a.at - b.at || b.place.name.length - a.place.name.length)[0]?.place;
 }
 
-const isLive = (a: Activity) => a.status === 'AWAITING' || a.status === 'BOOKED';
-
 /**
- * Where a vehicle was last told to go. With a delivery and a collection, the later instruction wins,
- * and unloading comes first when both were given together. It is where the vehicle was sent, not a tracked position.
+ * Where a vehicle was last told to go. A lorry with two jobs stays at the first bay until it is sent to the second.
+ * It is where the vehicle was sent, not a tracked position.
  */
 export function whereIs(content: SiteContent, visit: VisitView): { place: Place; activity: Activity } | undefined {
   return visit.activities
-    .filter(isLive)
+    .filter((a) => isLive(a) && a.sentAt)
     .map((activity) => ({ activity, place: placeFor(content, activity.reportingPoint) }))
     .filter((x): x is { activity: Activity; place: Place } => !!x.place)
-    .sort((a, b) => (b.activity.sentAt ?? '').localeCompare(a.activity.sentAt ?? '') || a.activity.sequence - b.activity.sequence)[0];
+    .sort((a, b) => (b.activity.sentAt ?? '').localeCompare(a.activity.sentAt ?? '') || b.activity.sequence - a.activity.sequence)[0];
 }
 
 /** The open vehicles given this place, the longest there first. */

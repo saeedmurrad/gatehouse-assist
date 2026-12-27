@@ -1,3 +1,4 @@
+import { stageOf } from '../../core/jobs';
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ukTime } from '../../core/text';
 import { VisitView } from '../../core/types';
@@ -107,7 +108,7 @@ export class GateScene {
     let x = 492;
     return this.store.records().openVisits().filter((v) => v.status === 'AT_GATE').reverse().map((visit) => {
       const length = DRAWN[visit.vehicle];
-      const ready = visit.activities[0].status === 'BOOKED';
+      const ready = stageOf(visit).now?.status === 'BOOKED';
       const say = ready ? 'Ready to go in' : 'Needs a bay';
       const spot = { visit, x, length, ready, say, wide: ready ? 98 : 84 };
       x += Math.max(length, 104) + 34;

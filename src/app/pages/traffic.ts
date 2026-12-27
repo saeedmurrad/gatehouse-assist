@@ -44,7 +44,7 @@ type Range = 'ALL' | 'TODAY' | 'YESTERDAY' | 'WEEK';
                 <tr>
                   <td data-label="Time in" class="num">{{ r.visit.arrivedAt | ukTime }}</td>
                   <td data-label="Vehicle"><div><a class="plate" [routerLink]="['/visit', r.visit.id]">{{ r.visit.registration }}</a><span class="sub">{{ r.visit.company }}</span></div></td>
-                  <td data-label="Doing" class="nowrap"><span class="load"><app-icon [name]="store.goodsIcon(r.activity.goods)" [size]="16" />{{ r.activity.purpose | words }} {{ store.goods(r.activity.goods).toLowerCase() }}</span></td>
+                  <td data-label="Doing" class="nowrap"><span class="load"><app-icon [name]="store.goodsIcon(r.activity.goods)" [size]="16" />{{ r.activity.purpose | words }} {{ store.load(r.activity.goods) }}</span></td>
                   <td data-label="Reference" class="ref" [class.blank]="!r.activity.reference">{{ r.activity.reference }}</td>
                   <td data-label="Depot" class="nowrap opt" [class.blank]="!r.activity.depot">{{ r.activity.depot }}</td>
                   <td data-label="Sent to" class="sent" [class.blank]="!r.activity.reportingPoint">{{ r.activity.reportingPoint }}</td>

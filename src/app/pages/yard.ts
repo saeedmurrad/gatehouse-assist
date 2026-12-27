@@ -2,6 +2,7 @@ import { Component, computed, effect, ElementRef, inject, input, signal, untrack
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Gatehouse } from '../../core/gatehouse';
+import { stageOf } from '../../core/jobs';
 import { usualLoads } from '../../core/guide';
 import { whereIs } from '../../core/places';
 import { BayState, VisitView } from '../../core/types';
@@ -37,18 +38,18 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
 
         <aside class="panel stack desk" aria-label="Allocate a bay">
           @if (visit(); as v) {
-            <div class="row between"><h2>{{ at() ? 'Move this vehicle' : 'Give this vehicle a bay' }}</h2><button type="button" class="btn quiet sm" (click)="clear()"><app-icon name="x" [size]="15" />Close</button></div>
+            <div class="row between"><h2>{{ onward() ? 'Its next bay' : at() ? 'Move this vehicle' : 'Give this vehicle a bay' }}</h2><button type="button" class="btn quiet sm" (click)="clear()"><app-icon name="x" [size]="15" />Close</button></div>
             <div class="who-is">
               <a class="plate lg" [routerLink]="['/visit', v.id]">{{ v.registration }}</a>
-              <p><b>{{ v.company }}</b><br /><span class="muted">{{ at() ? (v.status === 'ON_SITE' ? 'In ' : 'Allocated ') + at()!.place.name : v.status === 'ON_SITE' ? 'On site, no bay yet' : 'At the gate, no bay yet' }}. Here {{ store.records().elapsed(v) }}.</span></p>
+              <p><b>{{ v.company }}</b><br /><span class="muted">{{ at() ? (v.status === 'ON_SITE' ? 'In ' : 'Allocated ') + at()!.place.name + (onward() ? ', empty' : '') : v.status === 'ON_SITE' ? 'On site, no bay yet' : 'At the gate, no bay yet' }}. Here {{ store.records().elapsed(v) }}.</span></p>
             </div>
             @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
             <form class="stack" (ngSubmit)="save(v)">
               @if (entries().length > 1) {
                 <label class="field"><span>For which job?</span><select name="entry" [ngModel]="activityId()" (ngModelChange)="activityId.set($event)">
-                  @for (a of entries(); track a.id) { <option [value]="a.id">{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}{{ a.reportingPoint ? ', ' + a.reportingPoint : '' }}</option> }</select></label>
+                  @for (a of entries(); track a.id) { <option [value]="a.id">{{ a.purpose | words }} {{ store.load(a.goods) }}{{ a.reportingPoint ? ', ' + a.reportingPoint : '' }}</option> }</select></label>
               }
-              <label class="field"><span>{{ at() ? 'Move it to' : 'Send it to' }}</span>
+              <label class="field"><span>{{ at() && !onward() ? 'Move it to' : 'Send it to' }}</span>
                 <select name="place" [ngModel]="place()" (ngModelChange)="place.set($event)"><option value="">Choose here or on the plan</option>
                   @for (b of board(); track b.place.name) { <option [value]="b.place.name">{{ b.place.name }}, {{ names[b.status].toLowerCase() }}{{ b.uses.length ? ' (' + regs(b) + ')' : '' }}</option> }</select>
               </label>
@@ -59,11 +60,12 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
               <div class="field"><label for="told">Who gave the bay?</label><input id="told" name="told" autocomplete="off" [ngModel]="told()" (ngModelChange)="told.set($event)" />
                 <div class="chips">@for (t of store.site.bayGivers; track t) { <button type="button" class="chip" [class.on]="told() === t" (click)="told.set(t)">{{ t }}</button> }</div></div>
               @if (needsReason()) { <label class="field"><span>{{ at() ? 'Why is it moving?' : 'Why not its usual place?' }}</span><input name="reason" autocomplete="off" [ngModel]="reason()" (ngModelChange)="reason.set($event)" /></label> }
-              <button class="btn primary lg wide"><app-icon [name]="at() ? 'route' : 'check'" />{{ place() ? (at() ? 'Move to ' : 'Allocate ') + place() : at() ? 'Move vehicle' : 'Allocate bay' }}</button>
+              @if (later()) { <p class="note"><b>This plans its next bay.</b> The lorry stays in {{ at()?.place?.name ?? 'the queue' }} until you mark it as empty.</p> }
+              <button class="btn primary lg wide"><app-icon [name]="at() ? 'route' : 'check'" />{{ place() ? (later() ? 'Plan ' : onward() ? 'Send to ' : at() ? 'Move to ' : 'Allocate ') + place() : at() ? 'Move vehicle' : 'Allocate bay' }}</button>
             </form>
             <div class="row more">
               @if (v.status === 'AT_GATE' && at()) {
-                @if (v.activities[0].status === 'BOOKED') { <button type="button" class="btn dark" (click)="run(enter(v), v.registration + ' has gone in')"><app-icon name="log-in" [size]="16" />Vehicle has gone in</button> }
+                @if (now()?.status === 'BOOKED') { <button type="button" class="btn dark" (click)="run(enter(v), v.registration + ' has gone in')"><app-icon name="log-in" [size]="16" />Vehicle has gone in</button> }
                 <button type="button" class="btn" (click)="taking.set(!taking())"><app-icon name="undo-2" [size]="16" />Take the bay back</button>
               }
               @if (taking()) { <form class="stack tight back" (ngSubmit)="takeBack(v)"><label class="field"><span>Why is the bay being taken back?</span><input name="why" autocomplete="off" [ngModel]="why()" (ngModelChange)="why.set($event)" /></label><button class="btn danger">Take back {{ at()!.place.name }}</button></form> }
@@ -76,7 +78,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
             <h2>{{ place() ? place() + ' is free' : 'Waiting for a bay' }}</h2>
             @if (place()) { <p class="muted">Choose the vehicle to send there.</p> }
             @for (v of waiting(); track v.id) {
-              <button type="button" class="wait-row" (click)="choose(v.id)"><span class="plate">{{ v.registration }}</span><span class="grow"><b>{{ v.company }}</b><br /><span class="muted small">{{ v.activities[0].purpose | words }} {{ store.goods(v.activities[0].goods).toLowerCase() }}, here {{ store.records().elapsed(v) }}</span></span><app-icon name="chevron-right" [size]="16" /></button>
+              <button type="button" class="wait-row" (click)="choose(v.id)"><span class="plate">{{ v.registration }}</span><span class="grow"><b>{{ v.company }}</b><br /><span class="muted small">{{ job(v).purpose | words }} {{ store.load(job(v).goods) }}{{ v.status === 'ON_SITE' ? ', empty now' : '' }}, here {{ store.records().elapsed(v) }}</span></span><app-icon name="chevron-right" [size]="16" /></button>
             } @empty { <p class="note ok"><b>Nobody is waiting for a bay.</b> Select a vehicle on the plan to move it.</p> }
             @if (place() && placed().length) {
               <label class="field"><span>Or move one that is already here</span><select [ngModel]="''" (ngModelChange)="choose($event)"><option value="">Choose a vehicle</option>@for (v of placed(); track v.id) { <option [value]="v.id">{{ v.registration }}, {{ v.company }}</option> }</select></label>
@@ -96,8 +98,10 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
               <span class="row between"><b class="name">{{ b.place.name }}</b><span class="state">{{ !b.place.single && b.status === 'IN_USE' ? b.uses.length + ' here' : names[b.status] }}</span></span>
               @for (u of b.uses; track u.visit.id) {
                 <span class="use"><span class="plate">{{ u.visit.registration }}</span><span class="num muted small">{{ u.state === 'IN_USE' ? 'since' : 'given' }} {{ u.since | ukTime }}</span></span>
-                <span class="small co">{{ u.visit.company }}, {{ u.activity.purpose === 'COLLECTING' ? 'collecting' : 'delivering' }} {{ store.goods(u.activity.goods).toLowerCase() }}</span>
-              } @empty { @if (usual.get(b.place.name); as load) { <span class="muted small">Usually: {{ load }}</span> } }
+                <span class="small co">{{ u.visit.company }}, {{ u.activity.purpose === 'COLLECTING' ? 'collecting' : 'delivering' }} {{ store.load(u.activity.goods) }}</span>
+              }
+              @for (n of b.next; track n.id) { <span class="small then"><app-icon name="arrow-right" [size]="13" />Next: {{ n.registration }}, once it is empty</span> }
+              @if (!b.uses.length && !b.next.length) { @if (usual.get(b.place.name); as load) { <span class="muted small">Usually: {{ load }}</span> } }
             </button>
           }
           </div>
@@ -127,6 +131,7 @@ const NAMES = { FREE: 'Free', ALLOCATED: 'Allocated', IN_USE: 'In use', CLASH: '
     .tile { display: grid; gap: 6px; align-content: start; min-height: 104px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--ok); border-radius: 10px; padding: 12px 14px; cursor: pointer; box-shadow: var(--shadow); }
     .tile:hover, .tile.on { box-shadow: 0 0 0 2px var(--primary); }
     .name { font-size: 16px; } .state { font-size: 12.5px; font-weight: 650; color: var(--ok); }
+    .then { display: inline-flex; gap: 5px; align-items: center; color: var(--violet); font-weight: 600; line-height: 1.35; }
     .use { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .co { line-height: 1.35; }
     .tile.ALLOCATED { border-top: 4px dashed var(--violet); } .tile.ALLOCATED .state { color: var(--violet); }
     .tile.IN_USE { border-top-color: var(--line-strong); } .tile.IN_USE .state { color: var(--muted); }
@@ -169,6 +174,15 @@ export class YardPage {
   protected readonly placed = computed(() => this.open().filter((v) => !this.waiting().some((w) => w.id === v.id)));
   protected readonly visit = computed(() => this.open().find((v) => v.id === this.visitId()));
   protected readonly entries = computed(() => this.visit()?.activities.filter((a) => a.status === 'AWAITING' || a.status === 'BOOKED') ?? []);
+  protected readonly now = computed(() => (this.visit() ? stageOf(this.visit()!).now : undefined));
+  /** Finished at one bay and waiting to be sent to the next. */
+  protected readonly onward = computed(() => !!this.at()?.activity.doneAt && this.activityId() === this.now()?.id);
+  protected job = (v: VisitView) => stageOf(v).now ?? v.activities[0];
+  /** True when the job in hand comes after the one the vehicle is on. */
+  protected readonly later = computed(() => {
+    const a = this.entries().find((x) => x.id === this.activityId());
+    return !!a && !a.sentAt && !a.doneAt && a.id !== this.now()?.id;
+  });
   protected readonly at = computed(() => (this.visit() ? whereIs(this.store.site, this.visit()!) : undefined));
   /** The chosen bay, when somebody else already has it. */
   protected readonly taken = computed(() => {
@@ -196,7 +210,9 @@ export class YardPage {
     this.visitId.set(id);
     this.place.set(keep);
     const at = this.at();
-    this.activityId.set((this.entries().find((a) => !a.reportingPoint && !at) ?? at?.activity ?? this.entries()[0])?.id ?? '');
+    // An empty lorry needs its next bay. Otherwise the job it is on is the one to move.
+    const now = this.now();
+    this.activityId.set((now && !now.sentAt ? now : (at?.activity ?? this.entries()[0]))?.id ?? '');
   }
   protected pickBay(name: string) {
     this.error.set('');
@@ -211,6 +227,7 @@ export class YardPage {
     this.taking.set(false);
   }
   protected freeUp() {
+    this.activityId.set(this.at()!.activity.id);
     this.place.set('Holding area');
     this.reason.set('Bay needed');
   }
@@ -219,10 +236,10 @@ export class YardPage {
   }
   protected save(v: VisitView) {
     if (!this.place()) return this.error.set('Choose a bay, here or on the plan.');
-    const moving = !!this.at();
+    const [moving, later] = [!!this.at(), this.later()];
     const to = this.place();
     this.run((c) => c.allocateBay({ activityId: this.activityId(), rowVersion: v.rowVersion, place: to, toldBy: this.told(), reason: this.reason(), shareReason: this.share() }),
-      moving ? `${v.registration} moved to ${to}` : `${to} allocated to ${v.registration}`);
+      later ? `${to} planned for ${v.registration}` : moving ? `${v.registration} moved to ${to}` : `${to} allocated to ${v.registration}`);
   }
   protected run(work: (c: Gatehouse) => VisitView, done: string) {
     const r = this.store.run(work);

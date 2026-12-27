@@ -181,7 +181,8 @@ export class YardMap {
     let unplaced = 0;
     return [...this.visits()].sort((a, b) => a.arrivedAt.localeCompare(b.arrivedAt)).map((visit) => {
       const live = visit.activities.filter((a) => a.status === 'AWAITING' || a.status === 'BOOKED');
-      const destination = whereIs(site, visit)?.place;
+      const at = whereIs(site, visit);
+      const destination = at?.place;
       const length = LENGTH[visit.vehicle];
       const { gateQueue: g, unplaced: u } = this.yard;
       let x: number, y: number, heading: Place['heading'], where: string;
@@ -200,14 +201,14 @@ export class YardMap {
         [x, y, heading, where] = [u.x + dx * n, u.y + dy * n, u.heading, 'On site, not on the plan'];
       }
       const [dx, dy] = STEP[heading];
-      const first = live[0] ?? visit.activities[0];
+      const first = at?.activity ?? live[0] ?? visit.activities[0];
       return {
         visit, x, y, turn: TURN[heading], destination, where,
         labelX: dy ? x : x + (dx * length) / 2,
         labelY: dy ? y + dy * (length + 14) : y < 300 ? y + 20 : y - 20,
         labelWidth: visit.registration.length * 5.7 + 4,
         waiting: live.some((a) => a.status === 'AWAITING'),
-        doing: `${first.purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.goods(first.goods).toLowerCase()}${live.length > 1 ? `, and ${live.length - 1} more` : ''}`,
+        doing: `${first.purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.load(first.goods)}${first.doneAt ? ', empty now' : live.some((a) => !a.sentAt && !a.doneAt) ? ', then collecting' : ''}`,
       };
     });
   });
