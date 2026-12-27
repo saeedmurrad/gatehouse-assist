@@ -256,7 +256,7 @@ export interface AuditEvent {
   after: unknown;
 }
 export interface State {
-  schema: 2;
+  schema: 3;
   seq: number;
   visits: Visit[];
   activities: Activity[];

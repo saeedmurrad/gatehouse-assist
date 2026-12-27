@@ -42,19 +42,19 @@ interface Spot {
         <rect class="shadow" x="158" y="98" width="630" height="140" />
         <rect class="roof" x="150" y="90" width="630" height="140" />
         <path class="ridge" d="M150 160H713M279 90V230M403 90V230M465 90V230M713 90V230M713 176H780" />
-        @for (d of doors; track d.name) {
-          <rect class="door" [attr.x]="d.x - 16" y="223" width="32" height="7" />
-          <text class="doorno" [attr.x]="d.x" y="214">{{ d.name.slice(5) }}</text>
+        @for (d of bays; track d.name) {
+          <rect class="shutter" [attr.x]="d.x - 16" y="223" width="32" height="7" />
+          <text class="bayno" [attr.x]="d.x" y="214">{{ plain() ? d.name.slice(4) : d.name }}</text>
         }
-        <rect class="door" x="730" y="223" width="32" height="7" /><rect class="door" x="773" y="120" width="7" height="32" />
-        <text class="doorno" x="760" y="140">12</text>
+        <rect class="shutter" x="730" y="223" width="32" height="7" /><rect class="shutter" x="773" y="120" width="7" height="32" />
+        <text class="bayno" [attr.x]="plain() ? 760 : 744" y="140">{{ plain() ? '12' : 'Bay 12' }}</text>
         <text class="zone" x="214" y="130">Goods in</text><text class="zone" x="341" y="130">Chilled</text><text class="zone" x="434" y="130">Packing</text>
         <text class="zone" x="589" y="130">Main</text><text class="zone" x="746" y="112">Garden</text><text class="zone" x="746" y="202">Parcel Desk</text>
 
         <rect class="shadow" x="39" y="389" width="34" height="20" /><rect class="roof" x="34" y="384" width="34" height="20" />
         <path class="barrier" [class.shut]="closed()" d="M76 420h40" />
         <text class="ground" x="51" y="376">Gatehouse</text><text class="ground" x="372" y="28">Rear yard</text><text class="ground" x="178" y="28">Recycling</text>
-        <text class="ground" x="630" y="405">Waiting bay</text><text class="ground" x="280" y="405">Holding</text>
+        <text class="ground" x="630" y="405">Lorry park</text><text class="ground" x="280" y="405">Holding area</text>
 
         @if (path(); as p) {
           <polyline class="route" [attr.points]="p.points" />
@@ -97,9 +97,9 @@ interface Spot {
     .bay { fill: none; stroke: var(--mark); stroke-width: 1.5; }
     .shadow { fill: var(--shade); opacity: 0.55; } .roof { fill: var(--roof); }
     .ridge { fill: none; stroke: #ffffff1f; stroke-width: 1; }
-    .door { fill: #8a97a8; }
+    .shutter { fill: #8a97a8; }
     text { font-family: inherit; text-anchor: middle; }
-    .doorno { fill: #e6ebf2; font-size: 12.5px; font-weight: 700; }
+    .bayno { fill: #e6ebf2; font-size: 12.5px; font-weight: 700; }
     .zone { fill: var(--text); font-size: 13px; font-weight: 600; }
     .ground { fill: var(--text); font-size: 11.5px; opacity: 0.85; }
     .barrier { stroke: #7ee0a4; stroke-width: 5; stroke-linecap: round; }
@@ -112,13 +112,13 @@ interface Spot {
     .cast { fill: #000; opacity: 0.35; } .body { fill: #eef1f5; } .cab { fill: var(--cab); } .glass { fill: #0d1014; opacity: 0.55; }
     .waiting .cab { fill: #ffab1a; }
     .tag { fill: #ffd400; } .regtext { fill: #111; font: 700 13px 'Barlow Semi Condensed', sans-serif; letter-spacing: 0.02em; }
-    .plain .route { stroke-width: 6; stroke-dasharray: 1 13; } .plain .zone, .plain .ground { display: none; } .plain .doorno { font-size: 17px; }
+    .plain .route { stroke-width: 6; stroke-dasharray: 1 13; } .plain .zone, .plain .ground { display: none; } .plain .bayno { font-size: 17px; }
     .vehicle.on .tag, .vehicle:focus-visible .tag { stroke: #fff; stroke-width: 2.5; }
     .tip { position: absolute; transform: translate(-50%, calc(-100% - 22px)); background: #fff; color: #101418; border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.4; display: grid; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0006; z-index: 2; }
     .tip.low { transform: translate(-50%, 34px); }
     .tip span { color: #4d5562; }
     .paper { --t: #fff; --v: #fff; --rd: #f1f2f4; --roof: #e3e6ea; --shade: #fff; --mark: #0003; --text: #333; --cab: #111; }
-    .paper .fence { stroke: #0005; } .paper .doorno { fill: #111; } .paper .door { fill: #555; } .paper .ridge { stroke: #0002; }
+    .paper .fence { stroke: #0005; } .paper .bayno { fill: #111; } .paper .shutter { fill: #555; } .paper .ridge { stroke: #0002; }
     .paper .route { stroke: #111; } .paper .pin { fill: #111; stroke: #fff; } .paper .barrier { stroke: #111; } .paper .kerb { stroke: #0003; }
     @media (prefers-reduced-motion: no-preference) {
       .route { animation: travel 1.2s linear infinite; }
@@ -141,8 +141,8 @@ export class YardMap {
 
   protected readonly store = inject(Store);
   protected readonly hover = signal('');
-  protected readonly doors = this.store.site.places.filter((p) => /^Door [1-9]$/.test(p.name));
-  protected readonly bayLines = [...this.doors.map((d) => d.x - 31), this.doors.at(-1)!.x + 31];
+  protected readonly bays = this.store.site.places.filter((p) => /^Bay [1-9]$/.test(p.name));
+  protected readonly bayLines = [...this.bays.map((d) => d.x - 31), this.bays.at(-1)!.x + 31];
   protected readonly closed = computed(() => !!this.store.records().activeIncident());
   protected readonly active = computed(() => this.hover() || this.focus());
 

@@ -72,7 +72,7 @@ test('a van on a fixed route books in, enters, gets a pass and leaves', async ({
   await page.getByRole('radio', { name: 'No, missing' }).check();
   const leave = page.getByRole('button', { name: 'Confirm vehicle has left' });
   await expect(leave).toBeDisabled();
-  await page.getByLabel('Who decided').fill('Transport Office');
+  await page.getByLabel('Who decided').fill('Dispatch');
   await page.getByLabel('What they said').fill('Fine to go');
   await page.getByRole('button', { name: 'Record: may leave' }).click();
   await leave.click();
@@ -95,8 +95,8 @@ test('a delivery and collection make two entries, and unknown values stay open',
   await page.getByRole('button', { name: 'Complete details' }).click();
   await page.getByLabel('Reference').fill('0099');
   await page.getByLabel('Depot').fill('MAIN');
-  await page.getByLabel('Reporting point').fill('Door 7');
-  await page.getByLabel('Who answered').fill('Transport Office');
+  await page.getByLabel('Reporting point').fill('Bay 7');
+  await page.getByLabel('Who answered').fill('Dispatch');
   await page.getByRole('button', { name: 'Save details' }).click();
   await expect(page.getByRole('button', { name: 'Complete details' })).toHaveCount(0);
   await expect(page.getByText('0099')).toBeVisible();

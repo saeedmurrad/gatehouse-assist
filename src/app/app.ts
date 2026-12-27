@@ -18,7 +18,7 @@ import { Icon } from './ui/icon';
             @for (l of links(); track l.path) {
               <a [routerLink]="l.path" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: l.path === '/' }">
                 <app-icon [name]="l.icon" />{{ l.label }}
-                @if (l.path === '/' && waiting()) { <span class="count" [attr.aria-label]="waiting() + ' need an answer'">{{ waiting() }}</span> }
+                @if (l.path === '/' && waiting()) { <span class="count" [attr.aria-label]="waiting() + ' awaiting direction'">{{ waiting() }}</span> }
               </a>
             }
           </nav>

@@ -15,7 +15,7 @@ import { YardMap } from '../ui/yard-map';
           <h1>Know what is at the gate, where it is going and what to say.</h1>
           <p>Book vehicles in and out in under a minute, with the route, the radio call and the paperwork check on screen.</p>
         </div>
-        <app-yard-map [visits]="open()" [still]="true" route="Door 7" />
+        <app-yard-map [visits]="open()" [still]="true" route="Bay 7" />
         <ul class="points">
           <li><app-icon name="map-pin" />Live plan of the yard</li>
           <li><app-icon name="radio" />Radio calls timed and logged</li>

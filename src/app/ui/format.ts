@@ -15,7 +15,7 @@ const WORDS: Record<Purpose | VehicleType | VisitStatus | ActivityStatus, string
   COLLECTING: 'Collecting', DELIVERING: 'Delivering',
   VAN: 'Van', RIGID: 'Rigid', ARTIC: 'Artic', OTHER: 'Other',
   AT_GATE: 'At gate', ON_SITE: 'On site', DEPARTED: 'Departed', CANCELLED: 'Cancelled',
-  AWAITING: 'Needs an answer', BOOKED: 'Booked', COMPLETED: 'Completed', NOT_COMPLETED: 'Not completed',
+  AWAITING: 'Awaiting direction', BOOKED: 'Booked', COMPLETED: 'Completed', NOT_COMPLETED: 'Not completed',
 };
 @Pipe({ name: 'words' })
 export class WordsPipe implements PipeTransform {

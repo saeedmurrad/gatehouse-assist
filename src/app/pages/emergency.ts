@@ -46,8 +46,8 @@ import { Icon } from '../ui/icon';
               </tbody></table></div>
             </section>
           </div>
-          <section class="panel stack"><div class="row between"><h2>Log so far</h2><button type="button" class="btn quiet sm" (click)="store.copy(log(i))"><app-icon name="copy" [size]="15" />Copy</button></div>
-            <pre>{{ log(i) }}</pre><p class="muted small">Only what was entered appears here. Nothing is filled in for you.</p></section>
+          <section class="panel stack"><div class="row between"><h2>Daily Occurrence Book entry</h2><button type="button" class="btn quiet sm" (click)="store.copy(log(i))"><app-icon name="copy" [size]="15" />Copy</button></div>
+            <pre>{{ log(i) }}</pre><p class="muted small">Copy this into the DOB. Only what was entered appears here. Nothing is filled in for you.</p></section>
         </div>
       } @else {
         <section class="state">
@@ -82,7 +82,7 @@ export class Emergency {
   protected readonly text = signal('');
   protected readonly by = signal('');
   protected readonly error = signal('');
-  protected readonly quick = ['Called site control for advice', 'No answer from site control', 'Told: still checking', 'Told: false alarm'];
+  protected readonly quick = ['Called Facilities for advice', 'No answer from Facilities', 'Told: still checking', 'Told: false alarm'];
   protected readonly active = computed(() => this.store.records().activeIncident());
   protected readonly past = computed(() => this.store.records().incidents().filter((i) => i.clearedAt));
   protected readonly onSite = computed(() => this.store.records().openVisits().filter((v) => v.status === 'ON_SITE'));

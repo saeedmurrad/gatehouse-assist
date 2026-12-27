@@ -11,7 +11,7 @@ const FROM_DRIVER: Record<string, string> = {
   PLANNED_DEPOT: 'Depot from the plan',
   TRAILER_NUMBER: 'Trailer number',
   OFFICE_DIRECTION: 'Call the office each time',
-  YARD_DIRECTION: 'Call the Yard Team each time',
+  YARD_DIRECTION: 'Call the Yardman each time',
 };
 
 @Component({
@@ -50,7 +50,7 @@ const FROM_DRIVER: Record<string, string> = {
 export class Rulebook {
   protected readonly store = inject(Store);
   protected readonly query = signal('');
-  protected readonly tries = ['Pallets', 'Parcel Desk', 'Door 5', 'Stamp', 'Printer', 'Emergency'];
+  protected readonly tries = ['Pallets', 'Parcel Desk', 'Bay 5', 'Stamp', 'Printer', 'Emergency'];
   protected readonly kinds: Record<string, string> = { radio: 'Say on the radio', driver: 'Say to the driver', require: 'Check', note: 'Note' };
   private readonly all = this.store.site.rules.map((rule) => this.describe(rule));
 

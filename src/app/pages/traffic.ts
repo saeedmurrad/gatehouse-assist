@@ -14,7 +14,7 @@ type Range = 'ALL' | 'TODAY' | 'YESTERDAY' | 'WEEK';
   imports: [FormsModule, RouterLink, Icon, FORMAT],
   template: `
     <div class="stack">
-      <header class="pagehead"><div><h1>Traffic</h1><p>Every collection and delivery, newest first.</p></div>
+      <header class="pagehead"><div><h1>Traffic register</h1><p>Every collection and delivery, newest first.</p></div>
         @if (store.role() === 'SUPERVISOR') {
           <div class="row no-print"><button type="button" class="btn" (click)="export()"><app-icon name="download" [size]="16" />Export CSV</button><button type="button" class="btn" (click)="print()"><app-icon name="printer" [size]="16" />Print</button></div>
         } @else { <span class="muted small">Exporting and printing are for supervisors.</span> }
@@ -32,18 +32,18 @@ type Range = 'ALL' | 'TODAY' | 'YESTERDAY' | 'WEEK';
         <p class="print-only">Dummy data from the Gatehouse Assist demo. Not a real record.</p>
         @if (rows().length) {
           <div class="tablewrap"><table class="cards">
-            <thead><tr><th>In</th><th>Vehicle</th><th>Doing</th><th>Reference</th><th class="opt">Depot</th><th>Sent to</th><th class="opt">Out</th><th>Time here</th><th>Status</th></tr></thead>
+            <thead><tr><th>Time in</th><th>Vehicle</th><th>Doing</th><th>Reference</th><th class="opt">Depot</th><th>Sent to</th><th class="opt">Time out</th><th>Time here</th><th>Status</th></tr></thead>
             <tbody>
               @for (r of page(); track r.activity.id; let i = $index) {
                 @if (!i || day(r.visit.arrivedAt) !== day(page()[i - 1].visit.arrivedAt)) { <tr class="day"><td colspan="9">{{ weekday(r.visit.arrivedAt) }}</td></tr> }
                 <tr>
-                  <td data-label="In" class="num">{{ r.visit.arrivedAt | ukTime }}</td>
+                  <td data-label="Time in" class="num">{{ r.visit.arrivedAt | ukTime }}</td>
                   <td data-label="Vehicle"><div><a class="plate" [routerLink]="['/visit', r.visit.id]">{{ r.visit.registration }}</a><span class="sub">{{ r.visit.company }}</span></div></td>
                   <td data-label="Doing" class="nowrap"><span class="load"><app-icon [name]="store.goodsIcon(r.activity.goods)" [size]="16" />{{ r.activity.purpose | words }} {{ store.goods(r.activity.goods).toLowerCase() }}</span></td>
                   <td data-label="Reference" class="ref" [class.blank]="!r.activity.reference">{{ r.activity.reference }}</td>
                   <td data-label="Depot" class="nowrap opt" [class.blank]="!r.activity.depot">{{ r.activity.depot }}</td>
                   <td data-label="Sent to" class="sent" [class.blank]="!r.activity.reportingPoint">{{ r.activity.reportingPoint }}</td>
-                  <td data-label="Out" class="num opt" [class.blank]="!r.visit.departedAt">{{ r.visit.departedAt | ukTime }}</td>
+                  <td data-label="Time out" class="num opt" [class.blank]="!r.visit.departedAt">{{ r.visit.departedAt | ukTime }}</td>
                   <td data-label="Time here" class="num nowrap">{{ store.records().elapsed(r.visit) }}</td>
                   <td data-label="Status"><span [class]="r.activity.status | tone">{{ r.activity.status | words }}</span></td>
                 </tr>

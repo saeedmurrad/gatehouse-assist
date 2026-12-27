@@ -31,7 +31,7 @@ const code = (work: () => unknown) => {
   }
   return 'OK';
 };
-const parcels: Draft = { ...emptyDraft('COLLECTING', 'PARCELS'), trailer: 'VAN', reference: 'PARCELS', depot: 'PARCEL DESK', reportingPoint: 'Parcel Desk, beside Door 9' };
+const parcels: Draft = { ...emptyDraft('COLLECTING', 'PARCELS'), trailer: 'VAN', reference: 'PARCELS', depot: 'PARCEL DESK', reportingPoint: 'Parcel Desk, beside Bay 9' };
 const van = (over: Partial<NewVisit> = {}): NewVisit => ({
   requestId: crypto.randomUUID(), registration: 'demo 1', registrationChecked: true, vehicle: 'VAN', company: 'Bramble Couriers', drafts: [parcels], ...over,
 });
@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 
 describe('rules', () => {
-  it('standard collection asks for the job number and waits for the office to name a door', () => {
+  it('standard collection asks for the job number and waits for the office to name a bay', () => {
     const e = ev('Northwell Haulage', 'ARTIC', 'COLLECTING', 'STANDARD', 'T1');
     expect(e.ruleId).toBe('S01');
     expect(e.fields.reference).toMatchObject({ kind: 'DRIVER', value: '' });
@@ -106,7 +106,7 @@ describe('arrivals', () => {
     const v = app.createVisit(van({ vehicle: 'ARTIC', company: 'Northwell', drafts: [{ ...emptyDraft('COLLECTING', 'STANDARD'), trailer: 'T1' }] }));
     expect(v.activities[0].status).toBe('AWAITING');
     expect(code(() => app.confirmEntry(v.id, v.rowVersion))).toBe('INVALID');
-    const done = app.updateActivity(v.activities[0].id, v.rowVersion, { ...v.activities[0], reference: '0012A', depot: 'MAIN', reportingPoint: 'Door 7', adviceFrom: 'Transport Office' });
+    const done = app.updateActivity(v.activities[0].id, v.rowVersion, { ...v.activities[0], reference: '0012A', depot: 'MAIN', reportingPoint: 'Bay 7', adviceFrom: 'Dispatch' });
     expect(done.activities[0]).toMatchObject({ status: 'BOOKED', reference: '0012A' });
   });
   it('collecting and delivering makes two entries with unloading first', () => {
@@ -164,9 +164,9 @@ describe('departures', () => {
     const a = v.activities[0].id;
     const go = () => app.checkout(v.id, v.rowVersion, true, line(a, 'MISSING'));
     expect(code(go)).toBe('INVALID');
-    app.recordDecision(a, 'WAIT', 'Transport Office', 'Checking');
+    app.recordDecision(a, 'WAIT', 'Dispatch', 'Checking');
     expect(code(go)).toBe('INVALID');
-    app.recordDecision(a, 'AUTHORISED', 'Transport Office', 'Confirmed by phone');
+    app.recordDecision(a, 'AUTHORISED', 'Dispatch', 'Confirmed by phone');
     expect(code(go)).toBe('OK');
   });
   it('every open entry must be chosen', () => {
@@ -223,11 +223,11 @@ describe('emergency and handover', () => {
 
 describe('yard plan', () => {
   it('finds the right place from what an officer typed', () => {
-    expect(placeFor(SAMPLE_SITE, 'Door 12')?.name).toBe('Door 12');
-    expect(placeFor(SAMPLE_SITE, 'door 3, chilled store')?.name).toBe('Door 3');
-    expect(placeFor(SAMPLE_SITE, 'Front of Door 8')?.name).toBe('Front of Door 8');
-    expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Door 9')?.name).toBe('Parcel Desk');
-    expect(placeFor(SAMPLE_SITE, 'Door 10')).toBeUndefined();
+    expect(placeFor(SAMPLE_SITE, 'Bay 12')?.name).toBe('Bay 12');
+    expect(placeFor(SAMPLE_SITE, 'bay 3, chilled store')?.name).toBe('Bay 3');
+    expect(placeFor(SAMPLE_SITE, 'Front of Bay 8')?.name).toBe('Front of Bay 8');
+    expect(placeFor(SAMPLE_SITE, 'Parcel Desk, beside Bay 9')?.name).toBe('Parcel Desk');
+    expect(placeFor(SAMPLE_SITE, 'Bay 10')).toBeUndefined();
     for (const p of SAMPLE_SITE.places) expect(p.route.at(-1)![0] <= 866 && p.route.at(-1)![1] <= 486, p.name).toBe(true);
   });
   it('can draw every route the rules suggest', () => {

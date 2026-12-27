@@ -2,11 +2,11 @@
 
 **This demo is only for Yusuf.** It shows how a gatehouse could book vehicles in and out with the route, the radio call and the paperwork check on screen.
 
-Every company, vehicle, door, rule and script in it is invented. It is not for live use and must not be given real records.
+Every company, vehicle, bay, rule and script in it is invented. It is not for live use and must not be given real records.
 
 ## What it does
 
-- Shows a plan of the yard with every vehicle drawn where it was sent, and the route to its door.
+- Shows a plan of the yard with every vehicle drawn where it was sent, and the route to its bay.
 - Books vehicles in over four short steps, suggests the booking details and says why.
 - Leaves a value empty when the rule for it is not settled, and asks who gave the answer.
 - Times radio calls. A fallback route is offered only after three calls go unanswered.

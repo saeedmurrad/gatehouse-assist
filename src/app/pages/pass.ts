@@ -20,7 +20,7 @@ import { YardMap } from '../ui/yard-map';
               <div class="top"><span class="plate lg">{{ d.visit.registration }}</span><div><p class="k">Report to</p><p class="dest">{{ d.activity.reportingPoint }}</p></div></div>
               <app-yard-map [paper]="true" [still]="true" [route]="d.activity.reportingPoint" />
               <dl class="facts">
-                <div><dt>Company</dt><dd>{{ d.visit.company }}</dd></div>
+                <div><dt>Haulier</dt><dd>{{ d.visit.company }}</dd></div>
                 <div><dt>Purpose</dt><dd>{{ d.activity.purpose | words }} {{ store.goods(d.activity.goods).toLowerCase() }}</dd></div>
                 <div><dt>Reference</dt><dd>{{ d.activity.reference }}</dd></div>
                 <div><dt>Depot</dt><dd>{{ d.activity.depot }}</dd></div>

@@ -22,7 +22,7 @@ import { YardMap } from '../ui/yard-map';
         <div class="kpi"><span>On site now</span><b>{{ summary().onSite }}</b>
           <svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path [attr.d]="chart().line" /></svg></div>
         <div class="kpi"><span>At the gate</span><b>{{ summary().atGate }}</b><small>{{ longestWait() }}</small></div>
-        <div class="kpi" [class.hot]="summary().awaiting > 0"><span>Need an answer</span><b>{{ summary().awaiting }}</b><small>{{ summary().awaiting ? 'Route or codes not confirmed' : 'Nothing waiting' }}</small></div>
+        <div class="kpi" [class.hot]="summary().awaiting > 0"><span>Awaiting direction</span><b>{{ summary().awaiting }}</b><small>{{ summary().awaiting ? 'Route or codes not confirmed' : 'Nothing waiting' }}</small></div>
         <div class="kpi"><span>Today</span><b>{{ summary().arrivalsToday }}<i> in</i> {{ summary().departuresToday }}<i> out</i></b><small>{{ summary().longStays }} on site over {{ store.site.longStayMinutes }} min</small></div>
       </div>
 
@@ -30,7 +30,7 @@ import { YardMap } from '../ui/yard-map';
         <div class="stack">
         <section class="panel flush">
           <div class="phead"><h2>Yard</h2>
-            <p class="legend"><span><i style="background: #5b82ff"></i>Booked</span><span><i style="background: #ffab1a"></i>Needs an answer</span></p></div>
+            <p class="legend"><span><i style="background: #5b82ff"></i>Booked</span><span><i style="background: #ffab1a"></i>Awaiting direction</span></p></div>
           <div class="mapwrap flat"><app-yard-map [visits]="open()" (pick)="go($event)" /></div>
           <p class="caption"><span class="swipe">Swipe sideways to see the whole yard. </span>Each vehicle is drawn where it was sent. It is not tracked. Select one to open it.</p>
         </section>
@@ -81,17 +81,17 @@ import { YardMap } from '../ui/yard-map';
       <section class="panel flush">
         <div class="phead" style="padding-bottom: 14px"><h2>Vehicles here now</h2><a class="btn sm" routerLink="/traffic">All traffic</a></div>
         <div class="tablewrap"><table class="cards">
-          <thead><tr><th>Vehicle</th><th>Doing</th><th>Sent to</th><th>In</th><th>Time here</th><th>Status</th></tr></thead>
+          <thead><tr><th>Vehicle</th><th>Doing</th><th>Sent to</th><th>Time in</th><th>Time here</th><th>Status</th></tr></thead>
           <tbody>
             @for (v of open(); track v.id) {
               <tr>
                 <td data-label="Vehicle"><div><a class="plate" [routerLink]="['/visit', v.id]">{{ v.registration }}</a><span class="sub">{{ v.company }}</span></div></td>
                 <td data-label="Doing"><div>@for (a of v.activities; track a.id) { <div class="load"><app-icon [name]="store.goodsIcon(a.goods)" [size]="16" />{{ a.purpose | words }} {{ store.goods(a.goods).toLowerCase() }}</div> }</div></td>
                 <td data-label="Sent to"><div>@for (a of v.activities; track a.id) { <div [class.muted]="!a.reportingPoint">{{ a.reportingPoint || 'Not confirmed' }}</div> }</div></td>
-                <td data-label="In" class="num">{{ v.arrivedAt | ukTime }}</td>
+                <td data-label="Time in" class="num">{{ v.arrivedAt | ukTime }}</td>
                 <td data-label="Time here" class="num nowrap">{{ store.records().elapsed(v) }}</td>
                 <td data-label="Status"><span class="row" style="gap: 6px"><span [class]="v.status | tone">{{ v.status | words }}</span>
-                  @if (waiting(v)) { <span class="badge wait">Needs an answer</span> }</span></td>
+                  @if (waiting(v)) { <span class="badge wait">Awaiting direction</span> }</span></td>
               </tr>
             } @empty { <tr><td colspan="6" class="empty">No vehicles are booked in. New arrivals appear here.</td></tr> }
           </tbody>

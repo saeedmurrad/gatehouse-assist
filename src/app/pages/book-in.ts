@@ -83,7 +83,7 @@ const WHEELS: Record<VehicleType, number[]> = { VAN: [18, 50], RIGID: [14, 32, 5
               <div class="row"><span class="plate lg">{{ registration().trim().toUpperCase() || 'REG' }}</span>
                 @if (vehicle(); as v) { <span class="badge">{{ v | words }}</span> }</div>
               <p class="strong">{{ company() || 'Company not entered yet' }}</p>
-              <p class="muted">{{ open().length }} vehicles are already here. The plan shows which doors are in use.</p>
+              <p class="muted">{{ open().length }} vehicles are already here. The plan shows which bays are in use.</p>
             </div>
           </aside>
         </div>

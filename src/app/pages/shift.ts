@@ -17,7 +17,7 @@ import { Icon } from '../ui/icon';
             <h2>Carried over</h2>
             <div class="carry">
               <div><b>{{ open().length }}</b><span>vehicles still here</span></div>
-              <div [class.hot]="stuck().length > 0"><b>{{ stuck().length }}</b><span>need an answer</span></div>
+              <div [class.hot]="stuck().length > 0"><b>{{ stuck().length }}</b><span>awaiting direction</span></div>
               <div><b>{{ summary().longStays }}</b><span>here over {{ store.site.longStayMinutes }} min</span></div>
             </div>
             @for (v of stuck(); track v.id) {

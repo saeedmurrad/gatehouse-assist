@@ -1,6 +1,6 @@
 import { Place, SiteContent } from './types';
 
-/** Matches typed text such as "door 3, chilled store" to a place on the plan. The earliest, longest name wins. */
+/** Matches typed text such as "bay 3, chilled store" to a place on the plan. The earliest, longest name wins. */
 export function placeFor(content: SiteContent, text: string): Place | undefined {
   return content.places
     .map((place) => ({ place, at: text.search(new RegExp(`\\b${place.name}\\b`, 'i')) }))

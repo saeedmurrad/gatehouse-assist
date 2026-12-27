@@ -44,7 +44,7 @@ export interface TrafficFilter {
   to?: string;
 }
 
-const emptyState = (): State => ({ schema: 2, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], audit: [], requests: {}, answers: {} });
+const emptyState = (): State => ({ schema: 3, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], audit: [], requests: {}, answers: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
