@@ -437,6 +437,12 @@ test('Home offers the vehicles on site before anything is typed, and narrows wit
   await box.fill('kes');
   await expect(offers).toHaveCount(1);
   await expect(offers).toContainText('Kestrel Lane Logistics');
+  // A mouse left resting on the list does not change what Enter would pick.
+  await box.fill('');
+  await offers.nth(1).hover();
+  await box.fill('ha');
+  await expect(offers).toHaveCount(2);
+  await expect(offers.first()).toHaveAttribute('aria-selected', 'true');
   await box.fill('bay 14');
   await expect(offers.first()).toContainText('QI74 HVP');
   await box.fill('zzz');

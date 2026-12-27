@@ -39,7 +39,7 @@ let nextId = 0;
         <p class="head">{{ heading() }}</p>
         <ul role="listbox" [id]="id" [attr.aria-label]="heading()" [class.wide]="wide()">
           @for (o of offers(); track o.id; let i = $index) {
-            <li role="option" [id]="id + i" [attr.aria-selected]="active() === i" [class.on]="active() === i" (pointerenter)="active.set(i)" (click)="chosen.emit(o)">
+            <li role="option" [id]="id + i" [attr.aria-selected]="active() === i" [class.on]="active() === i" (pointermove)="point($event, i)" (click)="chosen.emit(o)">
               <app-lorry [type]="o.vehicle" [company]="o.company" />
               <span class="words"><span class="top"><span [class]="o.plate ? 'plate' : 'ref'">@let p = parts(o.name); {{ p[0] }}@if (p[1]) {<mark>{{ p[1] }}</mark>}{{ p[2] }}</span><b>{{ o.company }}</b></span><span class="detail">{{ o.detail }}</span></span>
               <span class="side"><b>{{ o.side }}</b><small [class.late]="o.late">{{ o.small }}</small></span>
@@ -117,6 +117,10 @@ export class PlateSearch {
     return [...before, ...loads];
   }
   private doing = (purpose: Purpose, goods: string) => `${purpose === 'COLLECTING' ? 'Collecting' : 'Delivering'} ${this.store.goods(goods).toLowerCase()}`;
+  /** A list that changes under a resting mouse must not change what Enter picks, so only a real movement counts. */
+  protected point(e: PointerEvent, i: number) {
+    if (e.movementX || e.movementY) this.active.set(i);
+  }
   protected step(e: Event, by: number) {
     e.preventDefault();
     const n = this.offers().length;
