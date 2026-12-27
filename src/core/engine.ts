@@ -9,6 +9,11 @@ export function findCompany(content: SiteContent, text: string): Company | undef
 
 const isGeneralVan = (r: Rule) => !!r.match.vehicleType && !r.match.goods && !r.match.purpose && !r.match.companyAliases;
 
+/** Only the yard team carries a radio. Everybody else is phoned from the gatehouse. */
+export const byRadio = (content: SiteContent, who: string) => who === `the ${content.calls.team}`;
+/** "Phone Dispatch", "Radio the Yardman". */
+export const reach = (content: SiteContent, who: string) => `${byRadio(content, who) ? 'Radio' : 'Phone'} ${who}`;
+
 export function evaluate(content: SiteContent, input: EvaluationInput): Evaluation {
   const company = findCompany(content, input.company);
   const names = [input.company, ...(company ? [company.name, ...company.aliases] : [])].map(nameKey);
@@ -36,7 +41,7 @@ export function evaluate(content: SiteContent, input: EvaluationInput): Evaluati
     const fits = fixed.filter((r) => matches(r) && content.notes[r.id]?.compatibleGoods?.includes(input.goods));
     if (fits.length === 1) return match(fits[0]);
     return review(
-      `${company?.name ?? input.company} has a fixed route, but this purpose, vehicle or load does not fit it. Check with the driver and the office.`,
+      `${company?.name ?? input.company} has a fixed route, but this purpose, vehicle or load does not fit it. Check with the driver and phone the office.`,
       [...fixed, ...all.filter((r) => !fixed.includes(r) && !isGeneralVan(r))],
     );
   }
@@ -47,7 +52,7 @@ export function evaluate(content: SiteContent, input: EvaluationInput): Evaluati
     const named = specific.filter((r) => r.match.companyAliases);
     const best = named.length ? named : specific;
     if (best.length === 1) return match(best[0]);
-    if (best.length > 1) return review('More than one rule fits. Ask the office which applies.', best);
+    if (best.length > 1) return review('More than one rule fits. Phone the office to ask which applies.', best);
     const sameGoods = content.rules.filter((r) => r.match.goods === input.goods);
     const wrongWay = sameGoods.length > 0 && sameGoods.every((r) => r.match.purpose && r.match.purpose !== input.purpose);
     if (wrongWay) {
@@ -65,7 +70,7 @@ export function evaluate(content: SiteContent, input: EvaluationInput): Evaluati
   const van = all.find(isGeneralVan);
   if (van) return match(van);
   const standard = all.filter((r) => r.match.goods === 'STANDARD');
-  return standard.length === 1 ? match(standard[0]) : review('No single rule fits. Ask the office.', standard);
+  return standard.length === 1 ? match(standard[0]) : review('No single rule fits. Phone the office.', standard);
 }
 
 function build(
@@ -99,7 +104,9 @@ function build(
     fields,
     acknowledge: (note?.acknowledge ?? []).map((index) => ({ index, text: actions[index].text })),
     driver: actions.filter((a) => a.kind === 'driver').map((a) => fill(a.text)),
-    radio: actions.filter((a) => a.kind === 'radio').map((a) => ({ text: fill(a.text), channel: a.channel })),
+    say: actions
+      .filter((a) => a.kind === 'phone' || a.kind === 'radio')
+      .map((a) => ({ by: a.kind === 'radio' ? 'RADIO' : 'PHONE', to: a.to ?? ask, text: fill(a.text) })),
     notes: actions
       .filter((a, i) => (a.kind === 'note' || a.kind === 'require') && !note?.acknowledge?.includes(i))
       .map((a) => a.text),
@@ -124,7 +131,7 @@ function field(
     note: hint ? `${note} ${hint}` : note,
     ...(options ? { options } : {}),
   });
-  const pending = (note = `Not settled yet. Ask ${ask} and enter what they say.`) => make('PENDING', note);
+  const pending = (note = `Not settled yet. ${reach(content, ask)} and enter what they say.`) => make('PENDING', note);
   const spec = rule?.fields[name];
 
   if (name === 'trailer') {
@@ -149,9 +156,9 @@ function field(
       return make('SUGGESTED', 'Any of the three forms is accepted. There is no job number.', `${base}/${code}`, [`${base}/${code}`, base, code]);
     }
     case 'OFFICE_DIRECTION':
-      return make('ADVICE', `Ask ${ask} for the bay. Do not send the vehicle until they answer.`);
+      return make('ADVICE', `${reach(content, ask)} for the bay. Do not send the vehicle until they answer.`);
     case 'YARD_DIRECTION':
-      return make('ADVICE', `Hold the driver at the gatehouse and enter where ${ask} says to go.`);
+      return make('ADVICE', `${reach(content, ask)} and enter where they say to go. Hold the driver at the gatehouse until then.`);
     default:
       return make('SUGGESTED', 'Set by this rule.', name === 'reportingPoint' ? (content.points[spec.value] ?? spec.value) : spec.value);
   }

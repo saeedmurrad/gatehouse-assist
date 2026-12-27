@@ -1,6 +1,6 @@
 # Gatehouse Assist demo
 
-**A demo product. No data in it is real.** It shows how a gatehouse could sign vehicles in and out with the route, the radio call and the paperwork check on screen.
+**A demo product. No data in it is real.** It shows how a gatehouse could sign vehicles in and out with the route, who to phone or radio, and the paperwork check on screen.
 
 The example site is called Flower Company. Every haulier, customer, vehicle, person, reference and record in it is invented, and so is the building. It is not for live use and must not be given real records.
 
@@ -11,8 +11,8 @@ The example site is called Flower Company. Every haulier, customer, vehicle, per
 - Opens on a view of the gate, with the vehicles waiting at it, and one button for each thing to do next.
 - Offers suggestions before anything is typed: the vehicles on site when signing out, and the loads due or vehicles seen before when signing in.
 - Lets any vehicle that is still here be edited, with the reason kept in the audit. Once it is signed out the record is locked.
-- Never guesses a bay. Where a person has to name it, the officer calls, and the app records who answered.
-- Times radio calls. A fallback route is offered only after three calls go unanswered.
+- Never guesses a bay. Where a person has to name it, the app says who to reach and gives the words: Dispatch and Goods In by phone, the Yardman by radio. It records who answered.
+- Times radio calls to the Yardman. A fallback route is offered only after three calls go unanswered.
 - Handles a lorry that delivers and collects as one visit with two entries, in order: the delivery bay first, then marked empty, then sent to the collection bay. It cannot be sent to collect before it is empty, or to a bay that is still in use.
 - Books a vehicle out once, whatever it came to do, and only when each entry is dealt with. It says how many gate passes to take back and which. A missing stamp or a missing pass needs a recorded decision.
 - Finds a vehicle at sign out even if its plate was typed wrongly at sign in, and records a different trailer going out.
@@ -30,7 +30,7 @@ The example site is called Flower Company. Every haulier, customer, vehicle, per
 - Records shift handovers against a short checklist.
 - Includes a searchable register that downloads or shares as an Excel file, a printable gate pass, a rulebook and an audit trail.
 
-It only advises. It never opens a gate, sends a radio message, issues a pass or authorises a vehicle. Where a vehicle needs authorisation, it records the person who gave it.
+It only advises. It never opens a gate, makes a call, sends a radio message, issues a pass or authorises a vehicle. Where a vehicle needs authorisation, it records the person who gave it.
 
 ## Limits
 

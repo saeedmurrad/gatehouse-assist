@@ -33,7 +33,7 @@ import { Tips } from '../ui/tips';
             <div><h2 id="next">Instructions for the next officer</h2><p class="muted">They see these as soon as they log in, and each one stays on their Home screen until it is marked done.</p></div>
             @if (drafts().length) { <app-instructions [items]="drafts()" /> }
             <form class="add stack tight" (ngSubmit)="add()">
-              <label class="field"><span>What should they do?</span><textarea name="text" rows="2" [ngModel]="text()" (ngModelChange)="text.set($event)" placeholder="For example: ring Dispatch at 20:30 about the late collection"></textarea></label>
+              <label class="field"><span>What should they do?</span><textarea name="text" rows="2" [ngModel]="text()" (ngModelChange)="text.set($event)" placeholder="For example: phone Dispatch at 20:30 about the late collection"></textarea></label>
               <div class="row">
                 <select name="about" aria-label="Is it about a vehicle?" [ngModel]="about()" (ngModelChange)="about.set($event)"><option value="">Not about one vehicle</option>@for (v of open(); track v.id) { <option [value]="v.id">{{ v.registration }}, {{ v.company }}</option> }</select>
                 <label class="check"><input type="checkbox" name="important" [ngModel]="important()" (ngModelChange)="important.set($event)" /><span>Important</span></label>

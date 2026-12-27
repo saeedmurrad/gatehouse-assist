@@ -16,9 +16,10 @@ export interface RuleField {
   status: SourceStatus;
 }
 export interface RuleAction {
+  /** 'phone' and 'radio' are words to say to `to`; 'driver' is said to the driver. */
   kind: string;
   text: string;
-  channel?: number;
+  to?: string;
   attempts?: number;
   point?: string;
   note?: string;
@@ -140,6 +141,7 @@ export interface Tip {
 export interface SiteContent {
   yard: YardPlan;
   places: Place[];
+  /** The one team reached by radio. Everybody else is phoned from the gatehouse. */
   calls: CallPolicy;
   handoverChecks: string[];
   longStayMinutes: number;
@@ -203,7 +205,8 @@ export interface Evaluation {
   fields: Record<FieldName, FieldSuggestion>;
   acknowledge: { index: number; text: string }[];
   driver: string[];
-  radio: { text: string; channel?: number }[];
+  /** What to say to someone on site before or after the driver is sent, and how to reach them. */
+  say: { by: 'PHONE' | 'RADIO'; to: string; text: string }[];
   notes: string[];
   warnings: string[];
   candidates: { id: string; title: string }[];
@@ -447,7 +450,7 @@ export interface BayGuideRow {
   note: string;
 }
 export interface State {
-  schema: 9;
+  schema: 10;
   seq: number;
   visits: Visit[];
   activities: Activity[];

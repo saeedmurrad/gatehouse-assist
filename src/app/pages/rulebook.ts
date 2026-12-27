@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { FIELD_LABELS } from '../../core/engine';
+import { FIELD_LABELS, reach } from '../../core/engine';
 import { FIELD_NAMES, Rule } from '../../core/types';
 import { Store } from '../store';
 import { FORMAT } from '../ui/format';
@@ -11,8 +11,8 @@ const FROM_DRIVER: Record<string, string> = {
   JOB_NUMBER: 'Job number from the driver',
   PLANNED_DEPOT: 'Depot from the plan',
   TRAILER_NUMBER: 'Trailer number',
-  OFFICE_DIRECTION: 'Call the office each time',
-  YARD_DIRECTION: 'Call the Yardman each time',
+  OFFICE_DIRECTION: 'Phone Dispatch each time',
+  YARD_DIRECTION: 'Radio the Yardman each time',
 };
 
 @Component({
@@ -38,7 +38,7 @@ const FROM_DRIVER: Record<string, string> = {
                 <p>{{ r.why }}</p>
                 <p class="muted small">{{ r.when }}</p>
                 <dl class="facts">@for (f of r.fields; track f[0]) { <div><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div> }</dl>
-                @for (a of r.rule.actions; track a.text) { <div class="say"><span class="who">{{ kinds[a.kind] }}</span><p>{{ say(a.text) }}</p></div> }
+                @for (a of r.rule.actions; track a.text) { <div class="say"><span class="who">{{ a.to ? reach(store.site, a.to) : kinds[a.kind] }}</span><p>{{ say(a.text) }}</p></div> }
               </div>
             </details>
           } @empty { <p class="empty">No route matches.</p> }</div>
@@ -59,9 +59,10 @@ const FROM_DRIVER: Record<string, string> = {
 })
 export class Rulebook {
   protected readonly store = inject(Store);
+  protected readonly reach = reach;
   protected readonly query = signal('');
   protected readonly tries = ['Pallets', 'Parcel Desk', 'Bay 18', 'Stamp', 'Printer', 'Emergency'];
-  protected readonly kinds: Record<string, string> = { radio: 'Say on the radio', driver: 'Say to the driver', require: 'Check', note: 'Note' };
+  protected readonly kinds: Record<string, string> = { driver: 'Say to the driver', require: 'Check', note: 'Note' };
   private readonly all = this.store.site.rules.map((rule) => this.describe(rule));
 
   protected readonly rules = computed(() => this.all.filter((r) => this.hit(r.text)));

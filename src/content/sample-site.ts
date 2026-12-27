@@ -23,8 +23,8 @@ const pallets = (id: string, colour: 'blue' | 'white', purpose: 'COLLECTING' | '
   fields: { reference: set(`${colour.toUpperCase()} PALLET`), depot: set('YARD'), reportingPoint: set('YARD_DIRECTION') },
   actions: [
     { kind: 'require', text: `Check the pallets are ${colour}, and whether the driver is collecting or delivering.` },
-    { kind: 'radio', text: `Gatehouse to Yardman, I have a lorry here with ${colour} pallets. ${ask}` },
-    { kind: 'driver', text: 'Please wait here while I ask the Yardman where to send you.' },
+    { kind: 'radio', to: 'the Yardman', text: `Gatehouse to Yardman, I have a lorry here with ${colour} pallets. ${ask}` },
+    { kind: 'driver', text: 'Please wait here while I radio the Yardman to ask where to send you.' },
   ],
   source: 'Sample rule',
 });
@@ -35,8 +35,8 @@ const rules: Rule[] = [
     match: { goods: 'STANDARD', purpose: 'COLLECTING' },
     fields: { reference: set('JOB_NUMBER'), depot: set('PLANNED_DEPOT'), reportingPoint: set('OFFICE_DIRECTION') },
     actions: [
-      { kind: 'radio', text: 'Gatehouse to Dispatch, I have a collection for {company}, job number {reference}. Which bay, please?' },
-      { kind: 'driver', text: 'Please wait while I confirm your bay number.' },
+      { kind: 'phone', to: 'Dispatch', text: 'Hello, it\'s the gatehouse. I have a collection for {company}, job number {reference}. Which bay, please?' },
+      { kind: 'driver', text: 'Please wait while I phone Dispatch for your bay number.' },
     ],
     source: 'Sample rule',
   },
@@ -47,7 +47,7 @@ const rules: Rule[] = [
     actions: [
       { kind: 'require', text: 'Confirm with the driver what is being delivered.' },
       { kind: 'driver', text: 'Please go right round the back to Bay 42 with your delivery.' },
-      { kind: 'radio', text: 'Gatehouse to Goods In, I have a delivery from {company} coming round the back to Bay 42.' },
+      { kind: 'phone', to: 'Goods In', text: 'Hello, it\'s the gatehouse. I have a delivery from {company} coming round the back to Bay 42.' },
     ],
     source: 'Sample rule',
   },
@@ -57,7 +57,7 @@ const rules: Rule[] = [
     fields: { reference: set('TRAILER_NUMBER'), depot: set('GOODS IN'), reportingPoint: set('BAY_42') },
     actions: [
       { kind: 'driver', text: 'Please keep your fridge on and go right round the back to Bay 42.' },
-      { kind: 'radio', text: 'Gatehouse to Goods In, I have fresh flowers from {company} coming round the back to Bay 42.' },
+      { kind: 'phone', to: 'Goods In', text: 'Hello, it\'s the gatehouse. I have fresh flowers from {company} coming round the back to Bay 42.' },
     ],
     source: 'Sample rule',
   },
@@ -114,9 +114,9 @@ const rules: Rule[] = [
 ];
 
 const notes: Record<string, RuleNote> = {
-  S01: { title: 'Standard collection', why: 'Standard collections use the job number, and Dispatch names the bay each time.', ask: 'Dispatch' },
-  S02: { title: 'Standard delivery', why: 'Ordinary deliveries go to Bay 42, right round the back. If it is in use, hold the lorry and ask Goods In.', ask: 'Goods In', acknowledge: [0] },
-  S03: { title: 'Fresh flower delivery', why: 'Fresh flowers go to Bay 42, right round the back. If it is in use, hold the lorry and ask Goods In.', ask: 'Goods In' },
+  S01: { title: 'Standard collection', why: 'Standard collections use the job number, and Dispatch names the bay each time, over the phone.', ask: 'Dispatch' },
+  S02: { title: 'Standard delivery', why: 'Ordinary deliveries go to Bay 42, right round the back. If it is in use, hold the lorry and phone Goods In.', ask: 'Goods In', acknowledge: [0] },
+  S03: { title: 'Fresh flower delivery', why: 'Fresh flowers go to Bay 42, right round the back. If it is in use, hold the lorry and phone Goods In.', ask: 'Goods In' },
   S04: { title: 'Flower packaging', why: 'Sleeves, boxes, card and other flower packaging go to Bay 1.', ask: 'Goods In' },
   S05: { title: 'Fernleigh Proconas', why: 'Proconas for Fernleigh go to Bay 1. Coldwater Proconas go to Bay 18, so ask which customer they are for.', ask: 'the Yardman' },
   S06: { title: 'Dollies', why: 'Dollies go to Bay 1.', ask: 'the Yardman' },
@@ -128,8 +128,8 @@ const notes: Record<string, RuleNote> = {
   S12: { title: 'Q boxes', why: 'Q boxes go to Bay 18.', ask: 'the Yardman' },
   S13: { title: 'Blue pallet collection', why: 'Blue pallets go to Bay 24 or Bay 10. Radio the Yardman first to check which.', acknowledge: [0], ask: 'the Yardman', either: ['Bay 24', 'Bay 10'] },
   S14: { title: 'Blue pallet delivery', why: 'Blue pallets go to Bay 24 or Bay 10. Radio the Yardman first to check which.', acknowledge: [0], ask: 'the Yardman', either: ['Bay 24', 'Bay 10'] },
-  S15: { title: 'White pallet collection', why: 'The Yardman decides where each white pallet lorry goes.', acknowledge: [0], ask: 'the Yardman' },
-  S16: { title: 'White pallet delivery', why: 'The Yardman decides where each white pallet lorry goes.', acknowledge: [0], ask: 'the Yardman' },
+  S15: { title: 'White pallet collection', why: 'The Yardman decides where each white pallet lorry goes. Radio them first.', acknowledge: [0], ask: 'the Yardman' },
+  S16: { title: 'White pallet delivery', why: 'The Yardman decides where each white pallet lorry goes. Radio them first.', acknowledge: [0], ask: 'the Yardman' },
   S17: { title: 'Flower collection by van', why: 'Approved flower companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['FLOWERS'] },
   S18: { title: 'Flower collection by rigid', why: 'Approved flower companies collect from Bay 12.', acknowledge: [0], compatibleGoods: ['FLOWERS'], ask: 'Dispatch' },
   S19: { title: 'Bramble Couriers collection', why: 'Bramble Couriers vans collect from the Parcel Desk.', compatibleGoods: ['PARCELS'] },
@@ -313,9 +313,9 @@ const yard: YardPlan = {
 const dutyNotices: NoticeDraft[] = [
   { icon: 'log-in', title: 'Sign in every vehicle', text: 'Every vehicle that comes on site is signed in, courier vans included. No exceptions.' },
   { icon: 'signpost', title: 'Drivers use the gatehouse toilet', text: 'Send drivers to the toilet at the gatehouse. They do not use the ones inside the warehouse.' },
-  { title: 'QI19 RVX needs authorisation', text: 'This vehicle must not enter the site without prior authorisation. Keep it at the gate and call for a decision.', registration: 'QI19 RVX', authorisers: 'the Site Manager or the Dispatch Manager' },
+  { title: 'QI19 RVX needs authorisation', text: 'This vehicle must not enter the site without prior authorisation. Keep it at the gate and phone for a decision.', registration: 'QI19 RVX', authorisers: 'the Site Manager or the Dispatch Manager' },
   { icon: 'thermometer-snowflake', title: 'Fridges on before entry', text: 'Collection drivers switch their fridge on before they enter the site. Ask at the gate.', collections: true },
-  { icon: 'clock', title: 'Do not send early lorries away', text: 'If a lorry is early, keep it here and contact Dispatch first. They decide whether it can load.', collections: true },
+  { icon: 'clock', title: 'Do not send early lorries away', text: 'If a lorry is early, keep it here and phone Dispatch first. They decide whether it can load.', collections: true },
 ];
 
 /* ---------- Quick tips ----------
@@ -327,16 +327,17 @@ const tips: Tip[] = [
   { id: 'four', at: ['LOAD', 'VEHICLE'], icon: 'list-checks', title: 'Ask four things', text: 'Which company, what vehicle, collecting or delivering, and what the load is.' },
   { id: 'assume', at: ['LOAD'], icon: 'circle-help', title: 'The company does not tell you the load', text: 'The same haulier can bring pallets one day and collect the next. Always ask.' },
   { id: 'both', at: ['LOAD'], icon: 'layers', title: 'Delivering and collecting?', text: 'Choose Both. Give the driver the delivery bay only, and send them on once they are empty.' },
-  { id: 'job', at: ['DETAILS', 'LOAD'], icon: 'clipboard-list', title: 'No job number? Call first', text: 'Ask Dispatch and enter what they say. Never make a number up to get past the box.' },
+  { id: 'job', at: ['DETAILS', 'LOAD'], icon: 'clipboard-list', title: 'No job number? Phone first', text: 'Phone Dispatch and enter what they say. Never make a number up to get past the box.' },
   { id: 'depot', at: ['DETAILS'], icon: 'signpost', title: 'The depot is not the bay', text: 'The depot is the booking code. The reporting point is where the driver goes.' },
   { id: 'repeat', at: ['DETAILS', 'BAYS'], icon: 'megaphone', title: 'Say it, then check it', text: 'Tell the driver the bay and what to do there. Ask them to say it back before they pull away.' },
   { id: 'hold', at: ['BAYS', 'DETAILS'], icon: 'traffic-cone', title: 'No bay yet? Hold them here', text: 'Keep the driver at the gatehouse until someone gives you a bay. "Please wait while I confirm your bay number."' },
   { id: 'busy', at: ['BAYS'], icon: 'triangle-alert', title: 'Check the bay is free', text: 'Look at the live bays before you send anyone. Two lorries for one bay blocks the lane.' },
   { id: 'move', at: ['BAYS'], icon: 'route', title: 'Record every move', text: 'If the Yardman moves a lorry, change it here too, or the next officer sends another one to the same bay.' },
-  { id: 'call', at: ['RADIO', 'BAYS'], icon: 'radio', title: 'Who you want, who you are, what you need', text: 'Keep it to one thing at a time, and listen before you speak.' },
-  { id: 'answer', at: ['RADIO'], icon: 'phone', title: 'No answer is not a yes', text: 'Wait, then call again. After three tries, use the fallback in the rulebook if there is one.' },
+  { id: 'which', at: ['RADIO', 'BAYS'], icon: 'phone', title: 'Phone the office, radio the yard', text: 'Phone Dispatch or Goods In from the gatehouse. Use the radio only for the Yardman.' },
+  { id: 'call', at: ['RADIO'], icon: 'radio', title: 'Who you want, who you are, what you need', text: 'Keep it to one thing at a time, and listen before you speak.' },
+  { id: 'answer', at: ['RADIO'], icon: 'clock', title: 'No answer is not a yes', text: 'Keep the driver here and try again. For pallets, radio the Yardman three times before you use the fallback.' },
   { id: 'words', at: ['RADIO'], icon: 'message-square', title: 'Three phrases that always work', text: '"Received, thank you." "Stand by, please." "Say again, please."' },
-  { id: 'stamp', at: ['SIGN_OUT'], icon: 'stamp', title: 'See the stamp before they go', text: '"Can I see your paperwork and collection stamp, please?" If it is missing, call Dispatch and record who decided.' },
+  { id: 'stamp', at: ['SIGN_OUT'], icon: 'stamp', title: 'See the stamp before they go', text: '"Can I see your paperwork and collection stamp, please?" If it is missing, phone Dispatch and record who decided.' },
   { id: 'passes', at: ['SIGN_OUT'], icon: 'ticket', title: 'Two jobs, two passes', text: 'A lorry that delivered and then collected hands back a pass for each. Sign out tells you how many.' },
   { id: 'gone', at: ['SIGN_OUT'], icon: 'log-out', title: 'Sign out when it has gone', text: 'Not when the driver says they are nearly done. The site count is only right if this is.' },
   { id: 'gate', at: ['SIGN_OUT'], icon: 'check', title: 'Watch the gate close', text: 'Wait until it is fully shut before you turn to the next job.' },
@@ -407,8 +408,8 @@ export const SAMPLE_SITE: SiteContent = {
   unverifiedNames: ['FOXGLOVE BOUQUETS'],
   unverifiedNameNote: 'This name has been mentioned for flower collections but is not on the approved list. Check with Dispatch.',
   notices: {
-    passMissing: 'Gate pass missing: call Dispatch and record their decision before the vehicle leaves.',
-    stampMissing: 'No stamp: call Dispatch and record their decision before the vehicle leaves.',
+    passMissing: 'Gate pass missing: phone Dispatch and record their decision before the vehicle leaves.',
+    stampMissing: 'No stamp: phone Dispatch and record their decision before the vehicle leaves.',
     exemptDepot: 'FLOWERS',
     exemption: 'No stamp on a flower collection: check the paperwork with Dispatch and record what they say.',
     deliveryPaperwork: 'Check the delivery note is signed, and record what you saw.',
@@ -423,10 +424,10 @@ export const SAMPLE_SITE: SiteContent = {
       'Do not send a vehicle in until its route is confirmed.',
     ] },
     { id: 'collections', title: 'Collections', lines: [
-      'Ask for the job number. If the driver has none, ask Dispatch and do not make one up.',
-      'Check the job number against the daily plan. If it is not on the plan, ask Dispatch before the lorry goes in.',
-      'Dispatch gives the bay for each standard collection.',
-      'If the lorry is early, call Dispatch before turning it away.',
+      'Ask for the job number. If the driver has none, phone Dispatch and do not make one up.',
+      'Check the job number against the daily plan. If it is not on the plan, phone Dispatch before the lorry goes in.',
+      'Phone Dispatch for the bay on each standard collection.',
+      'If the lorry is early, phone Dispatch before turning it away.',
     ] },
     { id: 'deliveries', title: 'Deliveries', lines: [
       'Ordinary deliveries and fresh flowers go to Bay 42, right round the back.',
@@ -439,12 +440,12 @@ export const SAMPLE_SITE: SiteContent = {
       'Blue pallets go to Bay 24 or Bay 10. Always radio the Yardman first to check which.',
       'Always ask the colour and whether the driver is collecting or delivering. The company name alone does not tell you.',
       'Hold the driver at the gatehouse until the Yardman answers, then record what they said.',
-      'Call up to three times and give each call the full wait. After that, the officer can choose the fallback point.',
+      'Radio up to three times and give each call the full wait. After that, the officer can choose the fallback point.',
     ] },
     { id: 'departures', title: 'Departures and stamps', lines: [
       'Search for the registration, check it against the vehicle, and tick each entry that is finished.',
       'Take back one gate pass for each job. A lorry that delivered and then collected has two, and Sign out says so.',
-      'Collections need a stamp. If it is missing, call Dispatch and record who decided and why.',
+      'Collections need a stamp. If it is missing, phone Dispatch and record who decided and why.',
       'Waiting does not count as permission. Nothing is signed out on a timer.',
     ] },
     { id: 'printer', title: 'Printer or system failure', lines: [
@@ -472,7 +473,7 @@ export const SAMPLE_SITE: SiteContent = {
     minutesAgo: 445, from: 'Night officer', to: 'Yusuf', notes: 'Quiet night. The spare radio is on the charger by the window.', undone: ['Gate keys counted'],
     instructions: [
       { text: 'Count the gate keys. I ran out of time, and the spare set should be in the drawer.', important: true },
-      { text: 'Ring Dispatch about the Kestrel Lane loads. They may swap two of them this afternoon.' },
+      { text: 'Phone Dispatch about the Kestrel Lane loads. They may swap two of them this afternoon.' },
       { text: 'Top up the pre-printed forms before the afternoon.', done: true },
     ],
   },

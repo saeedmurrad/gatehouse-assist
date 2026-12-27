@@ -49,7 +49,7 @@ import { YardMap } from '../ui/yard-map';
         }
         @if (v.status === 'AT_GATE' && needsAuthority()) {
           <form class="note stop stack tight" (ngSubmit)="authorise()">
-            <p><b>Keep {{ v.registration }} at the gate. It is not authorised to enter.</b> Only {{ restriction()!.authorisers }} can authorise it. Call them, then record who said yes.</p>
+            <p><b>Keep {{ v.registration }} at the gate. It is not authorised to enter.</b> Only {{ restriction()!.authorisers }} can authorise it. Phone them, then record who said yes.</p>
             <div class="row" style="align-items: flex-end">
               <label class="field" style="flex: 1 1 260px; max-width: 420px"><span>Who authorised it?</span><input name="authorised" autocomplete="off" [ngModel]="authorisedBy()" (ngModelChange)="authorisedBy.set($event)" /></label>
               <button class="btn dark">Record authorisation</button>

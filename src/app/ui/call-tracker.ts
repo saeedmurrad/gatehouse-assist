@@ -12,8 +12,8 @@ import { Icon } from './icon';
   template: `
     <section class="tracker stack">
       <div class="row between">
-        <h3 class="row" style="gap: 8px"><app-icon name="radio" />Call the {{ policy.team }}</h3>
-        <ol class="dots" [attr.aria-label]="calls().length + ' of ' + policy.attempts + ' calls made'">
+        <h3 class="row" style="gap: 8px"><app-icon name="radio" />Radio the {{ policy.team }}</h3>
+        <ol class="dots" [attr.aria-label]="calls().length + ' of ' + policy.attempts + ' radio calls made'">
           @for (n of attempts; track n) { <li [class]="calls()[n]?.outcome ?? ''">{{ n + 1 }}</li> }
         </ol>
       </div>
@@ -38,12 +38,12 @@ import { Icon } from './icon';
       } @else {
         @if (ready() && fallback) {
           <div class="note wait stack tight">
-            <p><b>No answer after {{ policy.attempts }} calls.</b> You may now choose to send the driver to {{ fallback }} and tell the {{ policy.team }} where the vehicle is. This is your decision, and it is recorded as yours.</p>
-            <div class="row"><button type="button" class="btn primary" (click)="useFallback()">Send to {{ fallback }}</button><button type="button" class="btn" (click)="call()">Call again</button></div>
+            <p><b>No answer after {{ policy.attempts }} radio calls.</b> You may now choose to send the driver to {{ fallback }} and tell the {{ policy.team }} where the vehicle is. This is your decision, and it is recorded as yours.</p>
+            <div class="row"><button type="button" class="btn primary" (click)="useFallback()">Send to {{ fallback }}</button><button type="button" class="btn" (click)="call()">Radio again</button></div>
           </div>
         } @else {
-          <div class="row"><button type="button" class="btn primary" (click)="call()"><app-icon name="phone" />I have made call {{ calls().length + 1 }}</button>
-            <span class="muted small">Press this as you make the call. Wait {{ policy.waitSeconds }} seconds after each one.</span></div>
+          <div class="row"><button type="button" class="btn primary" (click)="call()"><app-icon name="radio" />I have made radio call {{ calls().length + 1 }}</button>
+            <span class="muted small">Press this as you call them. Wait {{ policy.waitSeconds }} seconds after each one.</span></div>
         }
       }
       @if (calls().length) {
@@ -80,7 +80,7 @@ export class CallTracker {
   protected readonly calls = computed(() => this.store.records().calls(this.activity().id).slice(-this.policy.attempts));
   protected readonly ringing = computed(() => this.calls().find((c) => c.outcome === 'RINGING'));
   protected readonly ready = computed(() => this.store.records().fallbackReady(this.activity().id));
-  protected readonly script = computed(() => this.activity().snapshot.evaluation.radio[0]?.text);
+  protected readonly script = computed(() => this.activity().snapshot.evaluation.say.find((x) => x.by === 'RADIO')?.text);
   protected readonly left = computed(() => {
     const call = this.ringing();
     return call ? Math.max(0, Math.ceil(this.policy.waitSeconds - (this.now() - Date.parse(call.at)) / 1000)) : 0;

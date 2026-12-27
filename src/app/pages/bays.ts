@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { byRadio, reach } from '../../core/engine';
 import { bayGuide } from '../../core/guide';
 import { placeFor } from '../../core/places';
 import { BayGuideRow, Purpose } from '../../core/types';
@@ -11,7 +12,7 @@ import { YardMap } from '../ui/yard-map';
 
 const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
   { kind: 'BAY', title: 'Goes straight there', hint: 'The rule names the place.' },
-  { kind: 'CALL', title: 'Call first', hint: 'A person names the place each time. The driver waits at the gatehouse.' },
+  { kind: 'CALL', title: 'Phone or radio first', hint: 'A person names the place each time. The driver waits at the gatehouse.' },
   { kind: 'OPEN', title: 'Not settled yet', hint: 'Nobody has confirmed where these go, so nothing is suggested.' },
 ];
 
@@ -41,13 +42,13 @@ const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
                   </span>
                   @switch (r.kind) {
                     @case ('BAY') { <span class="sign"><b>{{ head(r.sendTo) }}</b>@if (tail(r.sendTo)) { <small>{{ tail(r.sendTo) }}</small> }</span> }
-                    @case ('CALL') { <span class="sign call"><b><app-icon name="phone" [size]="16" />Ask {{ r.sendTo }}</b>@if (r.either.length) { <small class="strong">{{ r.either.join(' or ') }}</small> } @if (r.place) { <small>fallback {{ r.place }}</small> }</span> }
-                    @default { <span class="sign open"><b>Not settled</b><small>ask {{ r.sendTo }}</small></span> }
+                    @case ('CALL') { <span class="sign call"><b><app-icon [name]="byRadio(store.site, r.sendTo) ? 'radio' : 'phone'" [size]="16" />{{ reach(store.site, r.sendTo) }}</b>@if (r.either.length) { <small class="strong">{{ r.either.join(' or ') }}</small> } @if (r.place) { <small>fallback {{ r.place }}</small> }</span> }
+                    @default { <span class="sign open"><b>Not settled</b><small>{{ reach(store.site, r.sendTo) }}</small></span> }
                   }
                 </button>
               }
             </section>
-          } @empty { <p class="panel empty">Nothing in the guide matches. Try the Rulebook, or ask the office.</p> }
+          } @empty { <p class="panel empty">Nothing in the guide matches. Try the Rulebook, or phone the office.</p> }
         </div>
 
         <aside class="panel flush where" aria-label="On the yard plan">
@@ -57,12 +58,12 @@ const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
               <p class="small muted">{{ r.title }}</p>
               @switch (r.kind) {
                 @case ('BAY') { <p class="sendto">Send to {{ r.sendTo }}</p> }
-                @case ('CALL') { <p class="sendto">Keep the driver here and ask {{ r.sendTo }}</p> }
-                @default { <p class="sendto">Not settled. Ask {{ r.sendTo }}</p> }
+                @case ('CALL') { <p class="sendto">Keep the driver here. {{ reach(store.site, r.sendTo) }}</p> }
+                @default { <p class="sendto">Not settled. {{ reach(store.site, r.sendTo) }}</p> }
               }
               <p class="muted">{{ r.note }}</p>
               @if (r.place) {
-                @if (r.kind === 'CALL') { <p class="note wait">The dotted line is the fallback only. Use it after {{ store.site.calls.attempts }} unanswered calls, never before.</p> }
+                @if (r.kind === 'CALL') { <p class="note wait">The dotted line is the fallback only. Use it after {{ store.site.calls.attempts }} unanswered radio calls, never before.</p> }
                 @for (v of there(); track v.id) {
                   <p class="row inuse"><span class="plate">{{ v.registration }}</span><span>{{ v.company }} is {{ v.status === 'ON_SITE' ? 'there now' : 'booked for it, still at the gate' }}.</span></p>
                 } @empty { <p class="muted small">No vehicle is booked to {{ r.place }} at the moment.</p> }
@@ -103,6 +104,8 @@ const GROUPS: { kind: BayGuideRow['kind']; title: string; hint: string }[] = [
   `,
 })
 export class BayGuide {
+  protected readonly reach = reach;
+  protected readonly byRadio = byRadio;
   protected readonly store = inject(Store);
   protected readonly ways: ['' | Purpose, string][] = [['', 'All'], ['DELIVERING', 'Delivering'], ['COLLECTING', 'Collecting']];
   protected readonly query = signal('');

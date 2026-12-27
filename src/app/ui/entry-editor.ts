@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, model, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { FIELD_LABELS, changedFields, missingItems, needsAdvice } from '../../core/engine';
+import { FIELD_LABELS, changedFields, missingItems, needsAdvice, byRadio, reach } from '../../core/engine';
 import { Draft, FIELD_NAMES, FieldKind, FieldName, VehicleType } from '../../core/types';
 import { Store } from '../store';
 import { Icon } from './icon';
@@ -40,7 +40,7 @@ let nextId = 0;
             @for (f of fields(); track f) {
               @let s = e.fields[f];
               <div class="field">
-                <div class="row between"><label [attr.for]="id + f">{{ labels[f] }}</label><span [class]="'badge ' + tone[s.kind]">{{ kinds[s.kind] }}</span></div>
+                <div class="row between"><label [attr.for]="id + f">{{ labels[f] }}</label><span [class]="'badge ' + tone[s.kind]">{{ s.kind === 'ADVICE' && byRadio(store.site, e.ask) ? 'Radio to confirm' : kinds[s.kind] }}</span></div>
                 <input [id]="id + f" [attr.list]="f === 'depot' ? id + 'depots' : f === 'reportingPoint' ? id + 'places' : s.options ? id + f + 'options' : null" autocomplete="off"
                   [ngModel]="draft()[f]" (ngModelChange)="edit(f, $event)" [attr.aria-describedby]="id + f + 'note'" />
                 @if (s.options) { <datalist [id]="id + f + 'options'">@for (o of s.options; track o) { <option [value]="o"></option> }</datalist> }
@@ -57,7 +57,7 @@ let nextId = 0;
           @if (advice()) {
             <fieldset class="note stack tight">
               <legend class="strong" style="float: left; width: 100%">Advice you were given</legend>
-              <p class="small muted">Call {{ e.ask }}, enter the values above as they told you, and record it here.</p>
+              <p class="small muted">{{ reach(store.site, e.ask) }}, enter the values above as they told you, and record it here.</p>
               <div class="fields">
                 <label class="field"><span>Who answered</span><input [ngModel]="draft().adviceFrom" (ngModelChange)="patch({ adviceFrom: $event })" autocomplete="off" /></label>
                 <label class="field"><span>What they said (optional)</span><input [ngModel]="draft().adviceNote" (ngModelChange)="patch({ adviceNote: $event })" autocomplete="off" /></label>
@@ -85,9 +85,9 @@ let nextId = 0;
             @if (!e.clarify) { <p class="sendto">{{ draft().reportingPoint ? 'Send to ' + draft().reportingPoint : 'Keep the driver here. Route not confirmed yet.' }}</p> }
             @if (e.outcome === 'MATCHED') { <p class="muted">{{ e.why }}</p> }
           </div>
-          @for (r of e.radio; track r.text) {
-            <div class="say"><span class="who"><app-icon name="radio" [size]="15" />Say on the radio@if (r.channel) {, channel {{ r.channel }}}</span><p>“{{ radioText(r.text) }}”</p>
-              <button type="button" class="btn quiet sm" (click)="store.copy(radioText(r.text))"><app-icon name="copy" [size]="15" />Copy</button></div>
+          @for (r of e.say; track r.text) {
+            <div class="say"><span class="who"><app-icon [name]="r.by === 'RADIO' ? 'radio' : 'phone'" [size]="15" />{{ reach(store.site, r.to) }}</span><p>“{{ filled(r.text) }}”</p>
+              <button type="button" class="btn quiet sm" (click)="store.copy(filled(r.text))"><app-icon name="copy" [size]="15" />Copy</button></div>
           }
           @for (d of e.driver; track d) {
             <div class="say"><span class="who"><app-icon name="megaphone" [size]="15" />Say to the driver</span><p>“{{ d }}”</p>
@@ -117,7 +117,9 @@ export class EntryEditor {
   protected readonly store = inject(Store);
   protected readonly id = `entry${nextId++}-`;
   protected readonly labels = FIELD_LABELS;
-  protected readonly kinds: Record<FieldKind, string> = { SUGGESTED: 'Suggested', DRIVER: 'Ask or read', ADVICE: 'Call to confirm', PENDING: 'Not settled' };
+  protected readonly reach = reach;
+  protected readonly byRadio = byRadio;
+  protected readonly kinds: Record<FieldKind, string> = { SUGGESTED: 'Suggested', DRIVER: 'Ask or read', ADVICE: 'Phone to confirm', PENDING: 'Not settled' };
   protected readonly tone: Record<FieldKind, string> = { SUGGESTED: 'ok', DRIVER: '', ADVICE: 'wait', PENDING: 'wait' };
   protected readonly open = computed(() => this.store.records().openVisits());
 
@@ -172,7 +174,7 @@ export class EntryEditor {
   protected tick(index: number, on: boolean) {
     this.patch({ acks: on ? [...this.draft().acks, index] : this.draft().acks.filter((i) => i !== index) });
   }
-  protected radioText(text: string) {
+  protected filled(text: string) {
     return text.replace('[job number]', this.draft().reference || '[job number]');
   }
 }

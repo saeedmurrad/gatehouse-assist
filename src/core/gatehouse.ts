@@ -83,7 +83,7 @@ const restrictionIn = (s: State, registration: string) => {
   const key = registrationKey(registration);
   return key ? s.notices.find((n) => n.registrationKey === key) : undefined;
 };
-const emptyState = (): State => ({ schema: 9, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {} });
+const emptyState = (): State => ({ schema: 10, seq: 0, visits: [], activities: [], decisions: [], passes: [], calls: [], incidents: [], handovers: [], instructions: [], plans: [], planLoads: [], notices: [], audit: [], requests: {} });
 export const emptyDraft = (purpose: Purpose, goods = ''): Draft => ({
   purpose, goods, trailer: '', reference: '', depot: '', reportingPoint: '', adviceFrom: '', adviceNote: '', overrideReason: '', acks: [],
 });
@@ -733,7 +733,7 @@ export class Gatehouse {
       const call: Call = { id: this.id(s, 'C'), visitId: activity.visitId, activityId, at: this.now(), endedAt: null, outcome: 'RINGING', response: '', officer: this.actor().name };
       s.calls.push(call);
       const n = s.calls.filter((c) => c.activityId === activityId).length;
-      this.log(s, 'activity', activityId, activity.visitId, 'CALL', `Call ${n} made to the ${this.content.calls.team}`, null, call);
+      this.log(s, 'activity', activityId, activity.visitId, 'CALL', `Radio call ${n} made to the ${this.content.calls.team}`, null, call);
       return call;
     });
   }
@@ -745,7 +745,7 @@ export class Gatehouse {
       const waited = (Date.parse(this.now()) - Date.parse(call.at)) / 1000;
       if (outcome === 'NO_ANSWER' && waited < this.content.calls.waitSeconds) throw new GatehouseError('INVALID', 'Give them the full wait before recording no answer.');
       Object.assign(call, { outcome, response: tidy(response), endedAt: this.now() });
-      this.log(s, 'activity', call.activityId, call.visitId, 'CALL', outcome === 'ANSWERED' ? `${this.content.calls.team} answered: ${call.response}` : `No answer from the ${this.content.calls.team}`, null, call);
+      this.log(s, 'activity', call.activityId, call.visitId, 'CALL', outcome === 'ANSWERED' ? `${this.content.calls.team} answered the radio: ${call.response}` : `No answer on the radio from the ${this.content.calls.team}`, null, call);
     });
   }
   /** The officer's own decision, offered only after every call has gone unanswered. */
@@ -755,7 +755,7 @@ export class Gatehouse {
     if (!a || !point) throw new GatehouseError('INVALID', 'There is no fallback for this load.');
     if (!this.fallbackReady(activityId)) throw new GatehouseError('INVALID', 'Make all the calls and wait after each one first.');
     return this.updateActivity(activityId, rowVersion, {
-      ...a, reportingPoint: point, adviceFrom: this.actor().name, adviceNote: `No answer from the ${this.content.calls.team} after ${this.content.calls.attempts} calls. Officer used the fallback.`,
+      ...a, reportingPoint: point, adviceFrom: this.actor().name, adviceNote: `No answer from the ${this.content.calls.team} after ${this.content.calls.attempts} radio calls. Officer used the fallback.`,
     });
   }
 

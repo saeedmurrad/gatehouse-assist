@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SAMPLE_SITE } from '../src/content/sample-site';
-import { evaluate } from '../src/core/engine';
+import { evaluate, reach } from '../src/core/engine';
 import { emptyDraft, Gatehouse, GatehouseError, NewVisit, Storage } from '../src/core/gatehouse';
 import { seed } from '../src/core/seed';
 import { bayGuide, usualLoads } from '../src/core/guide';
@@ -306,6 +306,20 @@ describe('one lorry, a delivery and then a collection', () => {
   });
 });
 
+describe('who to phone and who to radio', () => {
+  it('only the Yardman is reached by radio, and everybody else is phoned', () => {
+    for (const rule of SAMPLE_SITE.rules) {
+      for (const a of rule.actions.filter((x) => x.kind === 'phone' || x.kind === 'radio')) {
+        expect(a.kind, rule.id).toBe(a.to === 'the Yardman' ? 'radio' : 'phone');
+        expect(a.text.startsWith(a.kind === 'radio' ? 'Gatehouse to Yardman' : "Hello, it's the gatehouse."), rule.id).toBe(true);
+      }
+    }
+    expect(reach(SAMPLE_SITE, 'Dispatch')).toBe('Phone Dispatch');
+    expect(reach(SAMPLE_SITE, 'the office')).toBe('Phone the office');
+    expect(reach(SAMPLE_SITE, 'the Yardman')).toBe('Radio the Yardman');
+  });
+});
+
 describe('radio calls', () => {
   const pallets = () => app.createVisit(van({ vehicle: 'ARTIC', company: 'Pinder', drafts: [{ ...emptyDraft('COLLECTING', 'BLUE_PALLETS'), trailer: 'P1', reference: 'BLUE PALLET', depot: 'YARD', acks: [0] }] }));
   const wait = (s: number) => (clock = new Date(Date.parse(clock) + s * 1000).toISOString());
@@ -588,8 +602,8 @@ describe('bay guide', () => {
   it('says who to call when a person names the place each time, with the fallback after unanswered calls', () => {
     expect(line('S01')).toMatchObject({ kind: 'CALL', sendTo: 'Dispatch', place: '' });
     expect(line('S13')).toMatchObject({ kind: 'CALL', sendTo: 'the Yardman', place: 'Holding area' });
-    expect(line('S01').note).toBe('Dispatch names the bay each time. Keep the driver at the gatehouse until they answer.');
-    expect(line('S13').note).toBe('Hold the driver at the gatehouse and radio first. It will be Bay 24 or Bay 10. If 3 calls go unanswered, the fallback is Holding area.');
+    expect(line('S01').note).toBe('Phone Dispatch each time and they name the bay. Keep the driver at the gatehouse until they answer.');
+    expect(line('S13').note).toBe('Hold the driver at the gatehouse and radio the Yardman first. It will be Bay 24 or Bay 10. If 3 radio calls go unanswered, the fallback is Holding area.');
   });
 });
 

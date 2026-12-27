@@ -19,12 +19,12 @@ import { Icon } from './icon';
         <div class="lines">
           @switch (c.state) {
             @case ('ON_PLAN') { <p><b>On today's plan.</b> {{ summary() }}</p> }
-            @case ('OTHER_DAY') { <p><b>On the plan for {{ day(c.load!.day) }}, not today.</b> {{ summary() }} Ask Dispatch before the lorry goes in.</p> }
-            @case ('NOT_ON_PLAN') { <p><b>Not on today's plan.</b> Check the number with the driver. If it is right, ask Dispatch before the lorry goes in.</p> }
+            @case ('OTHER_DAY') { <p><b>On the plan for {{ day(c.load!.day) }}, not today.</b> {{ summary() }} Phone Dispatch before the lorry goes in.</p> }
+            @case ('NOT_ON_PLAN') { <p><b>Not on today's plan.</b> Check the number with the driver. If it is right, phone Dispatch before the lorry goes in.</p> }
             @case ('NO_PLAN') { <p><b>No plan has been uploaded for today</b>, so this reference cannot be checked. <a routerLink="/plan">Open the daily plan</a></p> }
           }
           @if (offer(); as d) { <p><button type="button" class="use" (click)="fill.emit(d)">Use {{ d }} as the depot</button></p> }
-          @if (c.early) { <p><b>Early.</b> The plan says {{ c.load!.collect }}, which is {{ wait() }} away. Do not send the lorry away. Call Dispatch first.</p> }
+          @if (c.early) { <p><b>Early.</b> The plan says {{ c.load!.collect }}, which is {{ wait() }} away. Do not send the lorry away. Phone Dispatch first.</p> }
           @if (c.otherHaulier) { <p><b>Different haulier.</b> The plan gives this reference to {{ c.load!.haulier }}. Check it with the driver.</p> }
           @if (c.usedBy; as v) { <p><b>Already used.</b>&ngsp;<a [routerLink]="['/visit', v.id]">{{ v.registration }}</a> was signed in with this reference at {{ v.arrivedAt | ukTime }}.</p> }
         </div>

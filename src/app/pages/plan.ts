@@ -36,7 +36,7 @@ const DAY = 86_400_000;
                 <span [class]="'badge ' + tones[l.progress]">{{ words[l.progress] }}</span>
               </div>
               @if (l.day === today()) { <p class="verdict ok"><app-icon name="circle-check" [size]="20" />On today's plan.{{ dueText(l) ? ' ' + dueText(l) + '.' : '' }}</p> }
-              @else { <p class="verdict wait"><app-icon name="circle-alert" [size]="20" />On the plan for {{ day(l.day) }}, not today. Ask Dispatch before the lorry goes in.</p> }
+              @else { <p class="verdict wait"><app-icon name="circle-alert" [size]="20" />On the plan for {{ day(l.day) }}, not today. Phone Dispatch before the lorry goes in.</p> }
               <div class="tablewrap"><table class="drops">
                 <thead><tr><th>Going to</th><th>Pallets</th><th>Shipment</th>@if (hasBooking(l)) { <th>Booking</th><th>Loading</th> }</tr></thead>
                 <tbody>@for (d of l.drops; track $index) {
@@ -50,7 +50,7 @@ const DAY = 86_400_000;
             </article>
           }
         } @else {
-          <div class="verdict stop"><app-icon name="circle-alert" [size]="20" /><span><b>{{ query().trim() }} is not on any uploaded plan.</b> Check the number with the driver. If it is right, ask Dispatch before the lorry goes in.</span></div>
+          <div class="verdict stop"><app-icon name="circle-alert" [size]="20" /><span><b>{{ query().trim() }} is not on any uploaded plan.</b> Check the number with the driver. If it is right, phone Dispatch before the lorry goes in.</span></div>
         }
       </section>
 

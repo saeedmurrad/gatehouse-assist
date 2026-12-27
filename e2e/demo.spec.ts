@@ -139,7 +139,7 @@ test('the fallback route appears only after three timed calls go unanswered', as
   await page.getByRole('button', { name: 'Save, awaiting confirmation' }).click();
   for (const n of [1, 2, 3]) {
     await expect(page.getByRole('button', { name: /Send to Holding area/ })).toHaveCount(0);
-    await page.getByRole('button', { name: `I have made call ${n}` }).click();
+    await page.getByRole('button', { name: `I have made radio call ${n}` }).click();
     await expect(page.getByRole('button', { name: 'No answer' })).toBeDisabled();
     await page.clock.fastForward(21_000);
     await page.getByRole('button', { name: 'No answer' }).click();
@@ -192,7 +192,7 @@ test('a job reference is checked against the daily plan, on its own and inside S
   await expect(page.getByLabel('Reference')).toHaveValue('4467');
   const check = page.getByRole('status').filter({ hasText: 'plan' });
   await expect(check).toContainText("On today's plan. Kestrel Lane Logistics, collect 15:00, 26 pallets, 2 drops: Kirkby Vale and Kirkby Vale North.");
-  await expect(check).toContainText('Do not send the lorry away. Call Dispatch first.');
+  await expect(check).toContainText('Do not send the lorry away. Phone Dispatch first.');
   await expect(page.getByText('Fridges on before entry')).toBeVisible();
   await page.getByRole('button', { name: 'Use Kirkby Vale, Kirkby Vale North as the depot' }).click();
   await expect(page.getByLabel('Depot')).toHaveValue('Kirkby Vale, Kirkby Vale North');
@@ -321,8 +321,8 @@ test('the bay guide says where each load reports and never guesses', async ({ pa
   await expect(page.getByRole('complementary', { name: 'On the yard plan' })).toContainText('Send to Bay 42, round the back');
   await page.getByRole('button', { name: /^Blue pallet collection/ }).click();
   const where = page.getByRole('complementary', { name: 'On the yard plan' });
-  await expect(where).toContainText('Keep the driver here and ask the Yardman');
-  await expect(where).toContainText('The dotted line is the fallback only. Use it after 3 unanswered calls, never before.');
+  await expect(where).toContainText('Keep the driver here. Radio the Yardman');
+  await expect(where).toContainText('The dotted line is the fallback only. Use it after 3 unanswered radio calls, never before.');
   await expect(where).toContainText('It will be Bay 24 or Bay 10.');
   await page.getByLabel('What is on the lorry?').fill('parcel');
   await expect(page.getByRole('button', { name: /Couriers/ })).toHaveCount(2);
@@ -651,4 +651,28 @@ test.describe('without the offline copy', () => {
     expect(failed).toBeGreaterThan(1);
     errors.length = 0;
   });
+});
+
+test('the words say to phone Dispatch and Goods In, and to radio only the Yardman', async ({ page }) => {
+  await page.goto('./#/book-in');
+  await page.getByLabel('Registration', { exact: true }).fill('QI26 PHN');
+  await page.getByLabel('I have looked at the vehicle').check();
+  await page.getByRole('radio', { name: 'Artic' }).check();
+  await page.getByLabel('Trailer number').fill('T-1');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByLabel('Company').fill('Northwell Haulage');
+  const help = page.getByRole('complementary', { name: 'What to do' });
+  for (const [way, load, who, words] of [
+    ['Collecting', 'Standard load', 'Phone Dispatch', "Hello, it's the gatehouse. I have a collection"],
+    ['Delivering', 'Standard load', 'Phone Goods In', "Hello, it's the gatehouse. I have a delivery"],
+    ['Delivering', 'Blue pallets', 'Radio the Yardman', 'Gatehouse to Yardman'],
+  ]) {
+    await page.getByRole('radio', { name: way }).check();
+    await page.getByRole('radio', { name: load }).check();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(help).toContainText(who);
+    await expect(help).toContainText(words);
+    if (who.startsWith('Phone')) await expect(page.locator('main')).not.toContainText(/radio/i);
+    await page.getByRole('button', { name: 'Back' }).click();
+  }
 });

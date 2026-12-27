@@ -28,7 +28,7 @@ export class Tips {
 }
 
 export const TIP_TOPICS: [TipPlace, string][] = [
-  ['VEHICLE', 'At the window'], ['LOAD', 'The load'], ['DETAILS', 'Numbers and codes'], ['BAYS', 'Bays'], ['RADIO', 'On the radio'],
+  ['VEHICLE', 'At the window'], ['LOAD', 'The load'], ['DETAILS', 'Numbers and codes'], ['BAYS', 'Bays'], ['RADIO', 'Phone and radio'],
   ['SIGN_OUT', 'Signing out'], ['EMERGENCY', 'Emergency'], ['SHIFT', 'End of shift'], ['PRINTER', 'When it breaks'],
 ];
 /** Which topic opens first on each screen. */
