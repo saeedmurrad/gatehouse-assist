@@ -1,0 +1,227 @@
+export type Purpose = 'COLLECTING' | 'DELIVERING';
+export type VehicleType = 'VAN' | 'RIGID' | 'ARTIC' | 'OTHER';
+export type SourceStatus = 'CONFIRMED' | 'OBSERVED' | 'PENDING' | 'PROPOSED';
+export type FieldName = 'trailer' | 'reference' | 'depot' | 'reportingPoint';
+export const FIELD_NAMES: FieldName[] = ['trailer', 'reference', 'depot', 'reportingPoint'];
+export type Role = 'OFFICER' | 'SUPERVISOR';
+export interface Actor {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+/* ---------- Site content (everything specific to one site) ---------- */
+export interface RuleField {
+  value: string | null;
+  status: SourceStatus;
+}
+export interface RuleAction {
+  kind: string;
+  text: string;
+  channel?: number;
+  attempts?: number;
+  point?: string;
+  note?: string;
+}
+export interface Rule {
+  id: string;
+  match: { goods?: string; purpose?: string; vehicleType?: string; companyAliases?: string[] };
+  fields: Partial<Record<FieldName, RuleField>>;
+  actions: RuleAction[];
+  source: string;
+  questionIds?: string[];
+}
+/** Presentation and safety notes that sit beside a rule. They never change the rule's own values. */
+export interface RuleNote {
+  title: string;
+  why: string;
+  /** Indexes into rule.actions that the officer must tick before the entry is complete. */
+  acknowledge?: number[];
+  /** Goods that fit a company's fixed route when the rule itself names no goods. */
+  compatibleGoods?: string[];
+  /** Who to ask when a value has to come from someone on site. */
+  ask?: string;
+  hints?: Partial<Record<FieldName, string>>;
+}
+export interface GoodsOption {
+  code: string;
+  label: string;
+  /** Set when this choice cannot be routed until the officer finds out more. */
+  clarify?: string;
+}
+export interface Company {
+  name: string;
+  aliases: string[];
+  verified: boolean;
+  hint?: string;
+}
+export interface Question {
+  id: string;
+  text: string;
+}
+export interface GuideSection {
+  id: string;
+  title: string;
+  lines: string[];
+}
+export interface DemoVisit {
+  registration: string;
+  vehicle: VehicleType;
+  company: string;
+  minutesAgo: number;
+  entered?: boolean;
+  departedMinutesAgo?: number;
+  activities: (Partial<Draft> & { purpose: Purpose; goods: string })[];
+}
+export interface SiteContent {
+  rulesVersion: string;
+  rulesDate: string;
+  rules: Rule[];
+  notes: Record<string, RuleNote>;
+  goods: GoodsOption[];
+  depots: string[];
+  points: Record<string, string>;
+  companies: Company[];
+  unverifiedNames: string[];
+  unverifiedNameNote: string;
+  questions: Question[];
+  siteName: string;
+  guide: GuideSection[];
+  notices: { earlyArrival: string; stampMissing: string; exemptDepot: string; exemption: string; deliveryPaperwork: string; emergencyExit: string };
+  demo: DemoVisit[];
+}
+
+/* ---------- Rule evaluation ---------- */
+export interface EvaluationInput {
+  company: string;
+  vehicle: VehicleType;
+  purpose: Purpose;
+  goods: string;
+  trailer: string;
+}
+/**
+ * SUGGESTED  the rule gives a value; changing it needs a reason
+ * DRIVER     the officer reads or asks for it
+ * ADVICE     the rule says someone on site decides each time
+ * PENDING    the rule itself is unresolved; advice must be recorded
+ */
+export type FieldKind = 'SUGGESTED' | 'DRIVER' | 'ADVICE' | 'PENDING';
+export interface FieldSuggestion {
+  kind: FieldKind;
+  value: string;
+  options?: string[];
+  note: string;
+}
+export interface Evaluation {
+  outcome: 'MATCHED' | 'REVIEW';
+  ruleId: string | null;
+  rulesVersion: string;
+  title: string;
+  why: string;
+  ask: string;
+  /** Set when goods or colour must be established before the entry can be completed. */
+  clarify: string | null;
+  fields: Record<FieldName, FieldSuggestion>;
+  acknowledge: { index: number; text: string }[];
+  driver: string[];
+  radio: { text: string; channel?: number }[];
+  notes: string[];
+  questionIds: string[];
+  warnings: string[];
+  candidates: { id: string; title: string }[];
+}
+
+/* ---------- Records ---------- */
+export interface Draft {
+  purpose: Purpose;
+  goods: string;
+  trailer: string;
+  reference: string;
+  depot: string;
+  reportingPoint: string;
+  adviceFrom: string;
+  adviceNote: string;
+  overrideReason: string;
+  acks: number[];
+}
+export type VisitStatus = 'AT_GATE' | 'ON_SITE' | 'DEPARTED' | 'CANCELLED';
+export type ActivityStatus = 'AWAITING' | 'BOOKED' | 'COMPLETED' | 'NOT_COMPLETED' | 'CANCELLED';
+export interface Visit {
+  id: string;
+  registration: string;
+  registrationKey: string;
+  vehicle: VehicleType;
+  company: string;
+  trailer: string;
+  arrivedAt: string;
+  enteredAt: string | null;
+  departedAt: string | null;
+  status: VisitStatus;
+  createdBy: string;
+  rowVersion: number;
+}
+export interface Activity extends Draft {
+  id: string;
+  visitId: string;
+  sequence: number;
+  status: ActivityStatus;
+  missing: string[];
+  bookedAt: string | null;
+  closedAt: string | null;
+  outcomeReason: string;
+  stamp: StampState | null;
+  ruleId: string | null;
+  rulesVersion: string;
+  /** What the officer entered and what the rules suggested at the time. Never rewritten by later rules. */
+  snapshot: { input: EvaluationInput; evaluation: Evaluation; at: string };
+}
+export type StampState = 'SEEN' | 'MISSING';
+export interface Decision {
+  id: string;
+  visitId: string;
+  activityId: string;
+  decision: 'AUTHORISED' | 'WAIT';
+  authorisedBy: string;
+  reason: string;
+  officer: string;
+  at: string;
+}
+export interface Pass {
+  id: string;
+  activityId: string;
+  visitId: string;
+  result: 'PRINTED' | 'MANUAL_FORM';
+  at: string;
+  officer: string;
+}
+export interface AuditEvent {
+  id: string;
+  at: string;
+  actor: string;
+  role: Role;
+  entity: string;
+  entityId: string;
+  visitId: string | null;
+  action: string;
+  summary: string;
+  before: unknown;
+  after: unknown;
+}
+export interface State {
+  schema: 1;
+  seq: number;
+  visits: Visit[];
+  activities: Activity[];
+  decisions: Decision[];
+  passes: Pass[];
+  audit: AuditEvent[];
+  requests: Record<string, string>;
+  answers: Record<string, string>;
+}
+export interface VisitView extends Visit {
+  activities: Activity[];
+}
+export interface TrafficRow {
+  visit: Visit;
+  activity: Activity;
+}

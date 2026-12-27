@@ -1,0 +1,175 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { missingItems } from '../../core/engine';
+import { emptyDraft } from '../../core/gatehouse';
+import { Draft, Purpose, VehicleType } from '../../core/types';
+import { Store } from '../store';
+import { EntryEditor } from '../ui/entry-editor';
+import { FORMAT } from '../ui/format';
+
+@Component({
+  imports: [FormsModule, RouterLink, EntryEditor, FORMAT],
+  template: `
+    <div class="stack">
+      <h1>Book in</h1>
+      <ol class="steps">
+        @for (name of ['Vehicle', 'Company and load', 'Check details', 'Save']; track name; let i = $index) {
+          <li [class.now]="step() === i + 1" [class.done]="step() > i + 1" [attr.aria-current]="step() === i + 1 ? 'step' : null">{{ name }}</li>
+        }
+      </ol>
+      @if (error()) { <p class="note stop" role="alert">{{ error() }}</p> }
+
+      @switch (step()) {
+        @case (1) {
+          <form class="panel stack" (ngSubmit)="toCompany()">
+            <label class="field" style="max-width: 420px"><span>Registration</span>
+              <input class="reg" name="reg" autocomplete="off" [ngModel]="registration()" (ngModelChange)="registration.set($event); checked.set(false)" /></label>
+            <label class="check"><input type="checkbox" name="checked" [ngModel]="checked()" (ngModelChange)="checked.set($event)" /><span>I have looked at the vehicle and this is its registration</span></label>
+            @for (v of duplicates(); track v.id) {
+              <div class="note wait stack tight">
+                <p><b>{{ v.registration }} already has an open visit</b>, {{ v.company }}, in at {{ v.arrivedAt | ukTime }}. If this is the same visit, <a [routerLink]="['/visit', v.id]">open it and add an entry</a>.</p>
+                <label class="field"><span>If it is a separate visit, say why</span><input name="dup" [ngModel]="duplicateReason()" (ngModelChange)="duplicateReason.set($event)" autocomplete="off" /></label>
+              </div>
+            }
+            <fieldset><legend>Vehicle</legend><div class="choices">
+              @for (v of vehicles; track v) { <label><input type="radio" name="vehicle" [value]="v" [ngModel]="vehicle()" (ngModelChange)="setVehicle(v)" />{{ v | words }}</label> }
+            </div></fieldset>
+            @if (vehicle() === 'ARTIC') {
+              <label class="field" style="max-width: 420px"><span>Trailer number</span><input name="trailer" autocomplete="off" [ngModel]="trailer()" (ngModelChange)="trailer.set($event)" /><small>Read it from the trailer. Leave it empty if you cannot see it yet.</small></label>
+            }
+            <div class="actionbar row"><button class="btn primary">Next</button></div>
+          </form>
+        }
+        @case (2) {
+          <form class="panel stack" (ngSubmit)="toDetails()">
+            <label class="field" style="max-width: 520px"><span>Company</span>
+              <input name="company" list="companies" autocomplete="off" [ngModel]="company()" (ngModelChange)="company.set($event)" />
+              <small>Pick from the list if it is there. A new name is fine, but it will not choose a route.</small></label>
+            <datalist id="companies">@for (c of store.site.companies; track c.name) { <option [value]="c.name"></option> }</datalist>
+            <fieldset><legend>Is the driver collecting or delivering?</legend><div class="choices">
+              @for (p of purposeChoices; track p[0]) { <label><input type="radio" name="purpose" [value]="p[0]" [ngModel]="purpose()" (ngModelChange)="purpose.set($event)" />{{ p[1] }}</label> }
+            </div></fieldset>
+            @for (p of purposes(); track p) {
+              <label class="field" style="max-width: 520px"><span>What are they {{ p === 'COLLECTING' ? 'collecting' : 'delivering' }}?</span>
+                <select [name]="'goods' + p" [attr.name]="'goods' + p" [ngModel]="goods()[p]" (ngModelChange)="setGoods(p, $event)">
+                  <option value="" disabled>Choose the load</option>
+                  @for (g of store.site.goods; track g.code) { <option [value]="g.code">{{ g.label }}</option> }
+                </select></label>
+            }
+            @if (purposes().length === 2) { <p class="note">This makes two entries on one visit. The vehicle unloads first, then reports for the collection.</p> }
+            <div class="actionbar row"><button class="btn primary">Next</button><button type="button" class="btn" (click)="go(1)">Back</button></div>
+          </form>
+        }
+        @case (3) {
+          @for (d of drafts(); track d.purpose; let i = $index) {
+            <section class="stack">
+              @if (drafts().length > 1) { <h2>{{ i + 1 }}. {{ d.purpose === 'DELIVERING' ? 'Delivery, unload first' : 'Then collection' }}</h2> }
+              <app-entry-editor [company]="company()" [vehicle]="vehicle()!" [sharedTrailer]="i ? drafts()[0].trailer : null" [draft]="d" (draftChange)="setDraft(i, $event)" />
+            </section>
+          }
+          <div class="actionbar row"><button type="button" class="btn primary" (click)="go(4)">Next</button><button type="button" class="btn" (click)="go(2)">Back</button></div>
+        }
+        @case (4) {
+          <div class="panel stack divided">
+            <div class="row"><span class="plate lg">{{ registration() }}</span><span class="strong">{{ company() }}</span><span class="muted">{{ vehicle()! | words }}</span></div>
+            @for (d of drafts(); track d.purpose; let i = $index) {
+              <div class="stack">
+                <h3>{{ d.purpose | words }} {{ store.goods(d.goods).toLowerCase() }}</h3>
+                <dl class="facts">
+                  <div><dt>Trailer</dt><dd>{{ drafts()[0].trailer || 'Not confirmed' }}</dd></div>
+                  <div><dt>Reference</dt><dd>{{ d.reference || 'Not confirmed' }}</dd></div>
+                  <div><dt>Depot</dt><dd>{{ d.depot || 'Not confirmed' }}</dd></div>
+                  <div><dt>Send to</dt><dd>{{ d.reportingPoint || 'Not confirmed' }}</dd></div>
+                </dl>
+                @if (missing()[i].length) { <p class="note wait"><b>This entry will be saved as awaiting confirmation.</b> {{ missing()[i].join(' ') }}</p> }
+              </div>
+            }
+          </div>
+          <p class="muted">Saving records the arrival. You confirm entry separately, once the vehicle goes in.</p>
+          <div class="actionbar row">
+            <button type="button" class="btn primary" (click)="save()">{{ complete() ? 'Save booking' : 'Save, awaiting confirmation' }}</button>
+            <button type="button" class="btn" (click)="go(3)">Back</button>
+          </div>
+        }
+      }
+    </div>
+  `,
+})
+export class BookIn {
+  protected readonly store = inject(Store);
+  private readonly router = inject(Router);
+  private readonly requestId = crypto.randomUUID();
+  protected readonly vehicles: VehicleType[] = ['VAN', 'RIGID', 'ARTIC', 'OTHER'];
+  protected readonly purposeChoices = [['DELIVERING', 'Delivering'], ['COLLECTING', 'Collecting'], ['BOTH', 'Both']] as const;
+
+  protected readonly step = signal(1);
+  protected readonly error = signal('');
+  protected readonly registration = signal('');
+  protected readonly checked = signal(false);
+  protected readonly duplicateReason = signal('');
+  protected readonly vehicle = signal<VehicleType | null>(null);
+  protected readonly trailer = signal('');
+  protected readonly company = signal('');
+  protected readonly purpose = signal<Purpose | 'BOTH' | ''>('');
+  protected readonly goods = signal<Record<Purpose, string>>({ COLLECTING: '', DELIVERING: '' });
+  protected readonly drafts = signal<Draft[]>([]);
+  private route = '';
+
+  protected readonly duplicates = computed(() => this.store.records().openWithExactly(this.registration()));
+  protected readonly purposes = computed<Purpose[]>(() => {
+    const p = this.purpose();
+    return p === 'BOTH' ? ['DELIVERING', 'COLLECTING'] : p ? [p] : [];
+  });
+  protected readonly missing = computed(() =>
+    this.drafts().map((d, i) =>
+      missingItems(
+        this.store.core.evaluate({ company: this.company(), vehicle: this.vehicle()!, purpose: d.purpose, goods: d.goods, trailer: this.drafts()[0].trailer.trim() }),
+        d, i > 0)),
+  );
+  protected readonly complete = computed(() => this.missing().every((m) => !m.length));
+
+  protected go(step: number) {
+    this.error.set('');
+    this.step.set(step);
+    scrollTo(0, 0);
+  }
+  protected setVehicle(v: VehicleType) {
+    this.vehicle.set(v);
+    if (v !== 'ARTIC') this.trailer.set('');
+  }
+  protected setGoods(p: Purpose, code: string) {
+    this.goods.update((g) => ({ ...g, [p]: code }));
+  }
+  protected setDraft(i: number, d: Draft) {
+    this.drafts.update((all) => all.map((x, j) => (j === i ? d : x)));
+  }
+  protected toCompany() {
+    if (!this.registration().trim()) return this.error.set('Enter the registration.');
+    if (!this.checked()) return this.error.set('Look at the vehicle and tick the box to confirm its registration.');
+    if (this.duplicates().length && !this.duplicateReason().trim()) return this.error.set('This registration already has an open visit. Open that visit, or say why this one is separate.');
+    if (!this.vehicle()) return this.error.set('Choose the vehicle type.');
+    this.go(2);
+  }
+  protected toDetails() {
+    if (!this.company().trim()) return this.error.set('Enter the company.');
+    if (!this.purpose()) return this.error.set('Choose collecting, delivering or both.');
+    if (this.purposes().some((p) => !this.goods()[p])) return this.error.set('Choose the load. If you do not know it, choose "Not known yet".');
+    const route = JSON.stringify([this.company(), this.vehicle(), this.trailer(), this.purposes().map((p) => [p, this.goods()[p]])]);
+    // Going back and changing nothing keeps what was typed. Changing the route starts the details again.
+    if (route !== this.route) this.drafts.set(this.purposes().map((p) => ({ ...emptyDraft(p, this.goods()[p]), trailer: this.trailer() })));
+    this.route = route;
+    this.go(3);
+  }
+  protected save() {
+    const r = this.store.run((c) =>
+      c.createVisit({
+        requestId: this.requestId, registration: this.registration(), registrationChecked: this.checked(), vehicle: this.vehicle()!, company: this.company(),
+        duplicateReason: this.duplicateReason(), drafts: this.drafts(),
+      }),
+    );
+    if (!r.ok) return this.error.set(r.error);
+    this.store.say('Booking saved');
+    this.router.navigate(['/visit', r.value.id]);
+  }
+}
