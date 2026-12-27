@@ -85,7 +85,7 @@ interface Pad {
         }
       </svg>
       @if (tip(); as s) {
-        <div class="tip" [style.left.%]="(s.labelX / yard.width) * 100" [style.top.%]="((s.y - top) / yard.height) * 100" [class.low]="s.y < 150">
+        <div class="tip" [style.left.%]="(s.labelX / yard.width) * 100" [style.top.%]="((s.y - top) / yard.height) * 100" [class.low]="s.y < 150" [class.edge]="s.labelX > yard.width * 0.8">
           <b>{{ s.visit.company }}</b><span>{{ s.doing }}</span><span>{{ s.where }}</span><span>Here {{ store.records().elapsed(s.visit) }}</span>
         </div>
       }
@@ -132,8 +132,8 @@ interface Pad {
     .tag { fill: #ffd400; } .regtext { fill: #111; font: 700 12px 'Barlow Semi Condensed', sans-serif; letter-spacing: 0.02em; }
     .plain .route { stroke-width: 6; stroke-dasharray: 1 13; } .plain .zonetext, .plain .groundtext { display: none; } .plain .baytext { font-size: 17px; }
     .vehicle.on .tag, .vehicle:focus-visible .tag { stroke: #fff; stroke-width: 2.5; }
-    .tip { position: absolute; transform: translate(-50%, calc(-100% - 22px)); background: #fff; color: #101418; border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.4; display: grid; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0006; z-index: 2; }
-    .tip.low { transform: translate(-50%, 34px); }
+    .tip { --across: -50%; position: absolute; width: max-content; transform: translate(var(--across), calc(-100% - 22px)); background: #fff; color: #101418; border-radius: 8px; padding: 9px 12px; font-size: 13px; line-height: 1.4; display: grid; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0006; z-index: 2; }
+    .tip.low { transform: translate(var(--across), 34px); } .tip.edge { --across: -85%; }
     .tip span { color: #4d5562; }
     .paper { --t: #fff; --v: #fff; --rd: #f1f2f4; --roof: #e3e6ea; --shade: #fff; --mark: #0003; --text: #333; --cab: #111; }
     .paper .fence { stroke: #0005; } .paper .baytext { fill: #111; } .paper .shutter { fill: #555; } .paper .ridge { stroke: #0002; }
